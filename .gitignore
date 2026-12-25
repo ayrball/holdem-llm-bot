@@ -1,4 +1,4 @@
-# GTOpen has no licence: never commit it. Clone third-party solvers instead (see README.md).
+# Third-party solvers are cloned, not committed (see README.md).
 third_party/
 data/
 dist/

@@ -1,5 +1,7 @@
 # Project status
 
+> **2026-12-25:** GTOpen is now licensed under Apache 2.0. Older notes below that say it has no licence are out of date.
+
 Updated 2026-10-16 (autonomous Stage 0a spike session). Read this first when resuming.
 
 ## Where things are
@@ -50,7 +52,7 @@ State when paused:
 - Precompute DONE 2026-10-17: `srp200_lab` and `3bp200_lab` (menu v1g) each have 103 flops (100-flop weighted sample plus the 3-flop pilot), 2.9 GB and 1.4 GB of gzip dumps, 600 sampled nodes per flop. (Earlier note: 17 of 100 flops were done at the pause, manifest at `data/precompute/srp200_lab/v1g/manifest.jsonl`; `3bp200_lab` not started. Resume (skips finished flops):
   `python oracle/precompute.py --pot-type srp200_lab --menu v1g --flops 100 --max-nodes 600 --turn-cards 3 --river-cards 2 --port 3743`
   then the same with `--pot-type 3bp200_lab`.
-- Specs workflow: 52 of 54 agents finished (all drafts, reviews and per-spec fixes are on disk in `docs/specs/`); the cross-spec consistency check and the `docs/specs/README.md` index did not run. Resume from the Claude session with `Workflow({scriptPath: "C:/Users/Tee/.claude/projects/E--projects-holdem-llm-bot-third-party-postflop-solver/ec89398e-895d-485b-bff2-251a96a5792e/workflows/scripts/poker-specs-drafting-wf_d9945295-3df.js", resumeFromRunId: "wf_d9945295-3df"})`; the 52 finished agents replay from cache. Until then, treat `docs/specs/*.md` as near-final drafts that have not been reconciled with each other, and note that `oracle_api.md` predates the GPU decision (it specifies postflop-solver for flops; GTOpen now owns flops, postflop-solver owns turn/river).
+- Specs workflow: 52 of 54 agents finished (all drafts, reviews and per-spec fixes are on disk in `docs/specs/`); the cross-spec consistency check and the `docs/specs/README.md` index did not run. Resume from the Claude session with `Workflow({scriptPath: "~/.claude/projects/E--projects-holdem-llm-bot-third-party-postflop-solver/ec89398e-895d-485b-bff2-251a96a5792e/workflows/scripts/poker-specs-drafting-wf_d9945295-3df.js", resumeFromRunId: "wf_d9945295-3df"})`; the 52 finished agents replay from cache. Until then, treat `docs/specs/*.md` as near-final drafts that have not been reconciled with each other, and note that `oracle_api.md` predates the GPU decision (it specifies postflop-solver for flops; GTOpen now owns flops, postflop-solver owns turn/river).
 - No solver or server processes are running. Ports 3737-3743 are free.
 
 Owner's note at pause: the LLM training side (Stage 1 SFT and later) is to run on Google Colab GPUs under the Google AI Pro plan rather than locally; the local RTX 5070 Ti stays the solver GPU. That resolves open decision 12 (WSL2) for training: Colab is Linux, so Unsloth/vLLM run there without WSL2.

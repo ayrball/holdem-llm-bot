@@ -27,4 +27,4 @@ cd ../..
 
 The tree test against GTOpen dumps is skipped when `data/` is absent. Copy `data/` separately; it is not in git.
 
-GTOpen has no licence file. Do not commit it, share it or ship its binaries.
+GTOpen is licensed under Apache 2.0 (added by its author after the pinned commit). See `NOTICE`.

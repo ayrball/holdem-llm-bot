@@ -1,0 +1,6 @@
+engine/menus.py is a modified Python port of bet-tree rules from GTOpen
+(https://github.com/MatthewPDingle/GTOpen, crates/solver/src/tree.rs), licensed under Apache License 2.0.
+See licenses/GTOpen-Apache-2.0.txt. The files in oracle/preflop/ are output from GTOpen's Preflop Lab.
+
+oracle/pfs-cli links b-inary/postflop-solver (https://github.com/b-inary/postflop-solver) and is
+licensed AGPL-3.0-or-later.

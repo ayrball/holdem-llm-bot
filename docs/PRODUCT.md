@@ -27,7 +27,7 @@ We have no strength result, because the bot cannot play a hand yet.
 5. Only then: own solver or GTOpen licence, value network, full library, accounts, payments.
 
 ## Blockers
-- GTOpen has no licence. No sale, hosting or sharing until the author grants one, or we write our own.
+- GTOpen licence: resolved. The author added Apache 2.0 (seen 2026-12-25). Move the pin to a commit that contains LICENSE.
 - Menu v1g has one raise per street and no OOP lead into the previous street's bettor.
 - Dumps hold 600 sampled nodes of about 890,000 per flop. This is not a browsable library.
 
