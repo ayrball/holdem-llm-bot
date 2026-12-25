@@ -1,0 +1,13 @@
+# GTOpen has no licence: never commit it. Clone third-party solvers instead (see README.md).
+third_party/
+data/
+dist/
+.venv/
+target/
+__pycache__/
+.pytest_cache/
+*.log
+*_log.txt
+oracle/spike/tmp/
+oracle/spike/gpu/runs/
+.env

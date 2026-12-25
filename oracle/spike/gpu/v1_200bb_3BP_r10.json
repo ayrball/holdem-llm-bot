@@ -1,0 +1,108 @@
+{
+ "board": "Ks7h2d",
+ "range_oop": "77+, ATs+, AJo+, KTs+, KQo, QTs+, JTs, A5s-A2s, T9s",
+ "range_ip": "QQ-22, AQs-A2s, AQo-ATo, KTs+, KQo, Q9s+, J9s+, T8s+, 97s+, 86s+, 75s+, 64s+, 54s",
+ "tree": {
+  "starting_pot": 1800,
+  "effective_stack": 19100,
+  "rake_pct": 0,
+  "rake_cap": 0,
+  "oop": [
+   {
+    "bet": [
+     {
+      "PotPct": 33
+     },
+     {
+      "PotPct": 75
+     }
+    ],
+    "raise": [
+     {
+      "PrevMult": 2.5
+     }
+    ],
+    "donk": []
+   },
+   {
+    "bet": [
+     {
+      "PotPct": 66
+     }
+    ],
+    "raise": [
+     {
+      "PrevMult": 2.5
+     }
+    ],
+    "donk": []
+   },
+   {
+    "bet": [
+     {
+      "PotPct": 50
+     },
+     {
+      "PotPct": 100
+     }
+    ],
+    "raise": [
+     {
+      "PrevMult": 2.5
+     }
+    ],
+    "donk": []
+   }
+  ],
+  "ip": [
+   {
+    "bet": [
+     {
+      "PotPct": 33
+     },
+     {
+      "PotPct": 75
+     }
+    ],
+    "raise": [
+     {
+      "PrevMult": 2.5
+     }
+    ],
+    "donk": []
+   },
+   {
+    "bet": [
+     {
+      "PotPct": 66
+     }
+    ],
+    "raise": [
+     {
+      "PrevMult": 2.5
+     }
+    ],
+    "donk": []
+   },
+   {
+    "bet": [
+     {
+      "PotPct": 50
+     },
+     {
+      "PotPct": 100
+     }
+    ],
+    "raise": [
+     {
+      "PrevMult": 2.5
+     }
+    ],
+    "donk": []
+   }
+  ],
+  "allin_threshold": 0.85,
+  "add_allin": true,
+  "max_raises": 10
+ }
+}
