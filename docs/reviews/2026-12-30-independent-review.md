@@ -25,7 +25,7 @@
 2. **The best research bot's winnings against WizGTO depend on one habit (Verified).** WizGTO always bets 60% of the pot, and the model has a hand-written flag for that size. At 60%, `deep01` scored +62.4 [+46.5, +78.2] BB/100. At four other sizes, it averaged +4.2 [−12.2, +19.8].
 3. **The research bots are still much better than the shipped bot (Verified).** They beat my fixed script and lose far less at every WizGTO bet size. The app does not use them.
 4. **The advice is not safe to teach from (Verified).** The preflop chart always opens J-2 offsuit but folds 7-6 offsuit 99% of the time. The fallback tells players to call a two-thirds pot turn bet with ace high.
-5. **There is no live solver bot (Verified).** `PLAN.md:218-228` put it first in October. `docs/PRODUCT.md` moved solver strength behind graded lessons on 25 December. I recommend it again, because played hands cannot get an EV grade without solves.
+5. **There is no live solver bot (Verified).** `PLAN.md:218-228` put it first in October. `docs/PRODUCT.md` moved solver strength behind graded lessons on 25 December. I recommend it again, because played hands cannot get an EV grade without solver values. A stored library could also supply them for the hands it covers.
 6. **Almost none of the work is protected (Verified).** Git holds 2 commits, both from 25 December. 252 entries are untracked, including the whole app.
 
 ---
@@ -91,7 +91,7 @@ A fair reader could score it from 20 to 38. No fair weighting makes it a competi
 |---|---|---|
 | H0 | **There is no live solver bot.** October's `PLAN.md` made it the first milestone. The later product plan put it after the user tests. Without it, off-menu hands cannot be solved or graded. | Verified |
 | H1 | **Training and testing use the same two opponents.** Fresh deals do not make a fresh test. No unseen opponent is in the pass rules. | Verified |
-| H2 | **The 60% bet size is written into the features by hand.** Section 6.2 shows that this flag causes the winnings against WizGTO. | Verified |
+| H2 | **The 60% bet size is written into the features by hand.** Section 6.2 shows that most of the winnings against WizGTO disappear without it. | Verified |
 | H3 | **The "EV gap" headline hides the real distance from the solver.** The project reports 1.77% against 1.47% for the solver. Weighted by how often each hand and spot occurs, the shipped model is 4 to 14 times the solver's gap (section 7). | Verified twice |
 | H4 | **Solver files drop big-pot lines.** All 206 solver files stopped at the 600-node limit. 18.2% of the turn lines checked have no river. The missing lines have a median pot of 11.4 times the start, against 4.75 for the kept lines. | Limit verified twice; the rest by one specialist |
 | H5 | **Nothing measures exploitability.** Exploitability is how much a perfect opponent could win. EV gap and match results do not show it. | Verified |
@@ -213,12 +213,14 @@ I ran half of these hands. The independent reviewer ran the other half on differ
 
 **The reviewer then tested the cause.** The research models have a hand-written "is this bet 60%?" flag. Each row uses 10,000 hands.
 
-| Change | `price01` | `deep01` |
-|---|---:|---:|
-| WizGTO bets 60%, flag switched off | −40.9 [−58.5, −23.6] | −53.9 [−75.4, −33.1] |
-| WizGTO bets 75%, flag moved to 75% | +22.6 [+3.2, +41.5] | +36.3 [+10.3, +62.1] |
+| Test | Bot | Score before | Score after | Change |
+|---|---|---:|---:|---:|
+| WizGTO bets 60%, flag switched off | `price01` | +29.0 | −11.9 | −40.9 [−58.5, −23.6] |
+| WizGTO bets 60%, flag switched off | `deep01` | +56.2 | +2.2 | −53.9 [−75.4, −33.1] |
+| WizGTO bets 75%, flag moved to 75% | `price01` | +0.3 | +22.9 | +22.6 [+3.2, +41.5] |
+| WizGTO bets 75%, flag moved to 75% | `deep01` | +16.4 | +52.7 | +36.3 [+10.3, +62.1] |
 
-This is direct evidence. **The flag for one opponent's bet size creates the winnings against WizGTO.** The model keeps a large advantage over the shipped bot at every size, so it also learned something general.
+**The flag has a large effect on the winnings against WizGTO.** Without it, `deep01` scored about zero: +2.2 [−21.1, +25.2]. This does not prove that the flag creates all the winnings, because the model was trained with the flag on. The model keeps a large advantage over the shipped bot at every size, so it also learned something general.
 
 ### 6.3 Test 2: a fixed script that never bluffs
 
@@ -276,7 +278,7 @@ I fixed the rules before the first run and did not tune them. The script limps e
 | Flop | Uses the network on 2 lines | Most bets outside the menu send the rest of the hand to the fallback; an exact half-pot flop bet has its own estimate |
 | Turn | One bet size of 66% | No lead bet after calling the flop; one raise |
 | River | One bet size of 100% | Largest solver gap (1.169% of the pot) |
-| Bluffs | The fallback bets 9% of the time with every hand under 62% equity (`riverlab.py:92-96`) | It does not choose good bluffs, and it rarely bluffs |
+| Bluffs | Below 62% equity, the fallback bets 9% of the time, or 1% for bets over twice the pot. The chance to fold lowers this more (`riverlab.py:83-95`) | It does not choose good bluffs, and it rarely bluffs |
 | Check-raises | One raise size, one raise per street | See the numbers below |
 | Large pots | `deep01` corrects pots of 10 BB or more | Gain against CFR-NLHE is not proven (+3.56 [−0.10, +7.31]) |
 
@@ -308,13 +310,14 @@ Both, in separate parts:
 - **The recursive loop is not self-play.** It replays other actions on the same deal against two fixed bots (`learning/cycle_policy.py:113-148`). It can learn to beat those bots. It has no path to balanced play.
 - **"Deep" is only a name.** `deep01` has 6,467 parameters.
 
-### Distance from the solver, weighted by how often hands occur
+### Distance from the solver, weighted by how often hands occur inside the sampled solver trees
 
 | Gap as % of pot | Flop | Turn | River |
 |---|---:|---:|---:|
 | Solver | 0.073 | 0.070 | 0.084 |
 | Shipped model | 0.317 | 0.631 | 1.169 |
 
+- This does not measure how often real games reach these trees.
 - With equal weight for each spot, the shipped model is only 2.1 to 2.6 times the solver's gap. The weighting matters, so always name it.
 - The solver barely trains hands that almost never occur. Those rows are 36.6% of the sample and carry 79% of the solver's own gap.
 - A test network with exact cards and better sampling scored 0.518 on the turn and 0.803 on the river. It was worse on the flop (0.541). It has not played a match.
@@ -322,7 +325,7 @@ Both, in separate parts:
 ### Why `deep02` failed
 
 - It made 18 very small training steps on 739 decisions (`learning/large_refresh.py:126-147`).
-- The pilot changed 9 results. The confirmation changed 383 of 200,000 paired hands.
+- The pilot changed 9 betting histories and 7 payouts. The confirmation changed 383 histories and 329 payouts in 200,000 paired hands.
 - The pass rule needed only a "lower" error, with no minimum gain.
 - **The confirmation did its job: it showed no useful gain.** But the pilot had already made that clear, so the large run was not needed.
 
@@ -503,7 +506,7 @@ Ranked by expected benefit, not by build order. Section 15 gives the order. Time
 - The same `deep01` hands were divided again in 35 log entries. No policy changed.
 - One chain of entries studies 82 check-raise hands, then 27 of them.
 - 49 app files were built. The model in them has not changed since 28 December.
-- A 400,000-hand test followed a pilot in which only 9 results changed.
+- A 400,000-hand test followed a pilot in which only 9 betting histories changed.
 - Status files were last updated on 28 December.
 
 **Fair points for Codex**
@@ -678,11 +681,12 @@ Report the worst opponent first.
 - My tests used 10,000 to 20,000 hands for each result. Small differences are uncertain; use the 95% ranges.
 - WizGTO thinks for up to 250 ms, so computer load can change its moves a little.
 - I changed WizGTO in my own copy. Those versions are test opponents, not real players.
+- My WizGTO tests reset the opponent's model but not its internal cache. Codex showed earlier that this can change a few decisions. A new run needs one fresh process for each history.
 - My fixed script shows a leak. It does not measure full exploitability.
 - Findings marked "by one specialist" were not measured a second time.
 - I did not read Codex's private chats, all 5,789 lines of `app.js`, or the contents of each app file.
 - Licence notes are not legal advice.
-- Test scripts and saved results are in the `evidence` folder beside this report.
+- Test scripts and saved results are in `E:\projects\holdem-review-20261230\evidence` on the owner's computer. They are not in this repository.
 
 ## 20. Independent challenge
 
@@ -690,7 +694,9 @@ Two reviewers who did not write the draft tried to prove it wrong. I checked the
 
 A stronger review model then read the full work. It found that I had misread one check-raise figure, and that two Codex tasks conflicted. I measured check-raises again from the raw hands and fixed both.
 
-**Errors they found**
+Codex reviewed the finished report on 31 December. It found that section 6.2 showed score changes without the actual scores, and that some words were too strong. I recalculated the numbers from the raw results and corrected them.
+
+**Errors the first two reviewers found**
 1. **My "shipped" bot was the wrong version in three tests.** It used unshipped limp models. I reran the real app bot on the same deals. All tables now show the correct bot.
 2. The draft said Codex's match page did not state the shipped bot's losses. It does.
 3. The draft judged the project only against the October plan. Your 25 December product plan changed the order.
