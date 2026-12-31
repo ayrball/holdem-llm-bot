@@ -103,9 +103,9 @@ def test_retry_draws_the_same_reply_as_an_undisturbed_hand(table, monkeypatch):
     assert table.play(dict(id=view["id"], seq=view["seq"], action="call")) == twin.view()
 
 
-def network(outputs, value=0.):
-    sizes = [(54, 4), (4, 4), (4, 4), (4, outputs)]
-    member = [([[value]*a for _ in range(b)], [value]*b) for a, b in sizes]
+def network(outputs, value=0., hidden=(128, 128, 64)):
+    sizes = [54, *hidden, outputs]
+    member = [([[value]*a for _ in range(b)], [value]*b) for a, b in zip(sizes, sizes[1:])]
     return gzip.compress(json.dumps(dict(members=[member]*3)).encode())
 
 
@@ -129,19 +129,21 @@ def damaged(tmp_path, monkeypatch):
 def test_research_stops_on_a_damaged_model(damaged):
     from engine.deal import make_deal
     from engine.hand import Hand, V1G
-    damaged(network(1))
     assert strategy.BACKUP_ON_DAMAGE is False
     hand = Hand(make_deal(5, 0), 20000, V1G)
     for token in ("raise:250", "call"):
         hand.apply(token)
-    with pytest.raises(strategy.DamagedModel):
-        riverlab.decide(hand.snapshot(0))
+    # Empty hidden layers used to give an even split and look like a real model.
+    for content in (b"", network(1), network(3, hidden=(0, 0, 0)), network(3, hidden=(128, 127, 64))):
+        damaged(content)
+        with pytest.raises(strategy.DamagedModel):
+            riverlab.decide(hand.snapshot(0))
     damaged(network(3))
     assert riverlab.decide(hand.snapshot(0))[1] == "Strategy model"
 
 
 @pytest.mark.parametrize("content", [
-    network(1), network(2), network(3, float("nan")), network(3, 1e200),
+    network(1), network(2), network(3, float("nan")), network(3, 1e200), network(3, hidden=(0, 0, 0)),
     b"", b"not gzip", gzip.compress(b"{}"), gzip.compress(b"not json"),
     gzip.compress(json.dumps(dict(members=[])).encode()),
     gzip.compress(json.dumps(dict(members=[[[[[1]], [0]]]*4]*3)).encode()),

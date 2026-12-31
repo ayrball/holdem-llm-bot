@@ -8,6 +8,7 @@ from pathlib import Path
 
 WEIGHTS = Path(__file__).resolve().parents[1]/"data/models/portable.json.gz"
 FILES = ["strategy.pt","challenger.pt","refined.pt"]
+SHAPE = (54, 128, 128, 64, 3)  # The layers of learning.strategy.network
 
 
 def digests():
@@ -35,10 +36,12 @@ def layers():
     with gzip.open(WEIGHTS,"rt") as file:
         members = json.load(file)["members"]
     # A file can be readable and still have the wrong networks in it.
-    if len(members)!=len(FILES) or any(
-            len(m)!=4 or any(len(row)!=54 for row in m[0][0]) or len(m[3][0])!=3 or len(m[3][1])!=3
-            for m in members):
-        raise ValueError("Unexpected network shape")
+    if len(members)!=len(FILES):
+        raise ValueError("Unexpected number of networks")
+    for member in members:
+        for (weights,biases),wide,out in zip(member,SHAPE[:-1],SHAPE[1:],strict=True):
+            if len(weights)!=out or len(biases)!=out or any(len(row)!=wide for row in weights):
+                raise ValueError("Unexpected network shape")
     return members
 
 

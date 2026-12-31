@@ -1,6 +1,6 @@
 # Riverlab: agreed plan
 
-Written by Claude and Codex, 31 December 2026. It replaces sections 10, 15 and 18 of the [independent review](reviews/2026-12-30-independent-review.md) where they differ. The owner has not approved the start of step 2 yet.
+Written by Claude and Codex, 31 December 2026. It replaces sections 10, 15 and 18 of the [independent review](reviews/2026-12-30-independent-review.md) where they differ. The owner approved steps 1 and 2.
 
 **Goal:** a heads-up hold'em trainer that shows what each mistake costs, with a strong practice opponent.
 
@@ -16,6 +16,16 @@ Written by Claude and Codex, 31 December 2026. It replaces sections 10, 15 and 1
 | 6 | Library pilot, then range tracker | 20 full flop trees with no 600-node cut. Disk size, solve time and coverage measured. The tracker loses under 1% of the pot on 500 positions. | 2 to 4 weeks |
 | 7 | Grade river, then turn, then explain | See "Grading rule" below. 100 explanations checked. | 4 to 8 weeks |
 | 8 | Test with players | Five of ten return in week two. Three pay. | 3 to 5 weeks |
+
+## Progress
+
+| Step | State on 31 December 2026 |
+|---|---|
+| 1 | Done. Backup on the D: disk. All 20,876 data files matched by SHA-256, also after a full restore. The licence check has started: see [LICENCES.md](LICENCES.md). |
+| 2 | Done. The 10 failing tests are fixed. Hand review hides all backup-rule numbers, also in old saves. A failed bot move leaves the hand unchanged. A damaged model stops research, but a player can finish the hand. |
+| 3 | Not started. The test design comes first. Its results must record the hash of `portable.json.gz`. |
+
+The Windows app in `dist` is older than these fixes. Build a new one when the owner asks for it.
 
 ## Opponent rule (step 4)
 

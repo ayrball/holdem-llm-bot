@@ -1750,7 +1750,7 @@ def check_replay(page):
         data.hands[0].villain=['Kh','Kd'];
         data.hands[0].review=[{seat:0,street:2,action:'raise:3000',source:'Private read',
            reason:'Private answer',mix:{check:0.5,'raise:3000':0.5}},
-           {seat:1,street:2,action:'fold',source:'Player',reason:'Public choice'}];
+           {seat:1,street:2,action:'fold',source:'Strategy model',reason:'Public choice'}];
         data.hands.unshift({...data.hands[0],seat:0,history,review:[],profit:20000,pot:40000,
             returned:0,board:['2s','5s','7s','7c','7d'],villain:['Kc','Ks'],showdown:'Final description'});
         localStorage.setItem('riverlab.stats.v1',JSON.stringify(data));
