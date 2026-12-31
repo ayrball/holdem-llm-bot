@@ -1,0 +1,37 @@
+{
+  "acpc": {
+    "url": "https://zenodo.org/api/records/17136841/files/poker-hand-histories.zip/content",
+    "offset": 965826033,
+    "license": "CC-BY-4.0",
+    "bytes": 2097152,
+    "sha256": "7b3041db6631090384cdc441a82e27f70a7b6f06d4137f6127c5d00d2da3e8ed"
+  },
+  "bench": {
+    "url": "https://huggingface.co/datasets/RZ412/PokerBench/resolve/7ac61f961c81a50fc0f667820b2fb0e432dfec0d/postflop_10k_test_set_game_scenario_information.csv",
+    "license": "Apache-2.0",
+    "bytes": 1667973,
+    "sha256": "cfa73be8948c9927e6f3a7d73c26dd23160d04bb9cc9691ff6408c04cb4178a2",
+    "offset": 0
+  },
+  "hu": {
+    "url": "https://huggingface.co/datasets/jevonmao/NoLimitHUPoker/resolve/ca19785bb6581e4cd71b1c31d05b4b6a0e92c983/2017-train-shard-00000.jsonl.gz",
+    "license": "unknown",
+    "bytes": 3674746,
+    "sha256": "828eb2bbbd22f7582f9008706db9a80d7565d15a875aef6e9017395dded773f8",
+    "offset": 0
+  },
+  "ai": {
+    "url": "https://github.com/aipoker-bot/llm-poker-dataset/releases/download/v0.3/human.jsonl.gz",
+    "license": "CC-BY-4.0",
+    "bytes": 6869107,
+    "sha256": "6341763a5fa7c066ac52aea46c1ed53ad914a47f1a4dc548c0fae09a53381d91",
+    "offset": 0
+  },
+  "trace": {
+    "url": "https://huggingface.co/datasets/jevonmao/postflop-solver-reasoning-traces-1m/resolve/a8a25f71fb9835ddea875c07f0e18884a263c368/raw/traces.jsonl",
+    "license": "CC-BY-4.0",
+    "bytes": 83886080,
+    "sha256": "24914fd765efdfc36599d3095b594ed07898ec7e432710389f24e594b3001190",
+    "offset": 0
+  }
+}
