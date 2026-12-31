@@ -80,11 +80,6 @@ class Scripts(unittest.TestCase):
 
 
 class Bots(unittest.TestCase):
-    def test_candidates_are_locked(self):
-        for name in bots.CANDIDATES:
-            with self.assertRaisesRegex(RuntimeError, "step 3"):
-                bots.make(name)
-
     def test_refuses_a_damaged_model_rule(self):
         with patch.object(strategy, "BACKUP_ON_DAMAGE", True), self.assertRaisesRegex(RuntimeError, "BACKUP"):
             bots.make("app")

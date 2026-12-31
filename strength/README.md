@@ -8,7 +8,10 @@ The rules are in [docs/STRENGTH_TESTS.md](../docs/STRENGTH_TESTS.md). When code 
 | `runner.py` | Runs many blocks with several processes and saves them |
 | `records.py` | Finds and hashes every file that a run opened |
 | `stats.py`, `report.py` | Intervals, pass rules and the final report |
-| `bots.py` | The app bot, and candidates behind a lock |
+| `bots.py` | The app bot, a rehearsal bot, and the way to the candidates |
+| `candidates.py` | `price01` and `deep01`: loading, answers for many hands, proofs and the final choice |
+| `fresh.py` | Answers of the exploit players in a process without candidate code |
+| `memories.json` | The two fixed memories of `deep01` for the probe |
 | `opponents.py` | The five development opponents and the rehearsal scripts |
 | `proofs.py` | App-bot proof and CFR-NLHE proof |
 | `wiz.cjs` | Starts WizGTO with 75% bets and extra bluffs |

@@ -305,7 +305,7 @@ def run(name, run_key, split, arms, opponents, blocks, workers=MAX_WORKERS, coun
 def check_plan(plan: dict, out: Path) -> None:
     """Refuse a plan that the report could not judge, before it costs a day of play."""
     from strength import report
-    candidates = {label: name for label, name in plan["arms"].items() if name in report.CANDIDATES}
+    candidates = {label: name for label, name in plan["arms"].items() if name.split("-")[0] in report.CANDIDATES}
     styles = [name for name in plan["opponents"].values() if name.lower() in report.NEEDED["exam"]]
     if (styles or candidates) and out != OUT.resolve():
         raise ValueError(f"A run that counts must be in {OUT}, where the list of run keys is")

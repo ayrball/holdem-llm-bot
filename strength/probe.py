@@ -250,6 +250,8 @@ class RangeApp(RangeBot):
         a = scores(x, base)
         b = np.where(pair[:, None], scores(swapped, base), a)
         logits = ((a + b + scores(x, first) + scores(x, second))/4)[:, :n]
+        if not np.isfinite(logits).all():
+            raise ValueError("Bad network estimate")
         weights = np.exp(logits - logits.max(1, keepdims=True))
         return weights/weights.sum(1, keepdims=True)
 
@@ -753,9 +755,9 @@ def same_answers(used, fresh, snapshots, holes=4) -> int:
     return different
 
 
-def equality(kind, bot, count, seed=0, others=6, seconds=1e9) -> dict:
+def equality(kind, bot, count, seed=0, others=6, seconds=1e9, answer=None) -> dict:
     """Compare range_mix for several hands with the normal bot, one decision per state."""
-    normal, close = reference(kind, bot)
+    normal, close = (answer, lambda: None) if answer else reference(kind, bot)
     rng = random.Random(number("probe-equal", seed))
     counts, worst, different, done, rows, begin = {}, 0., 0, 0, 0, time.perf_counter()
     states = random_states(seed)

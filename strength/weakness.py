@@ -42,10 +42,16 @@ def _rehearsal():
 
 def make_bot(name: str):
     global _bot
+    from strength.bots import check_model
     from strength.probe import RangeApp
-    if name not in ("app", "app-copy", "rehearsal"):
-        raise RuntimeError(f"{name} is locked. A candidate may play only after the step 3 checkpoint.")
-    _bot = _rehearsal() if name == "rehearsal" else RangeApp()
+    check_model()
+    if name.split("-")[0] in report.CANDIDATES:
+        from strength.candidates import RangeCandidate
+        _bot = RangeCandidate(name)
+    elif name in ("app", "app-copy", "rehearsal"):
+        _bot = _rehearsal() if name == "rehearsal" else RangeApp()
+    else:
+        raise ValueError(f"Unknown bot {name!r}")
     return _bot
 
 
@@ -69,12 +75,19 @@ def losses(run) -> tuple[dict, dict]:
                         for b in range(plan["blocks"])} for arm in plan["arms"]}
 
 
+def versions(name: str) -> tuple:
+    """deep01 changes with its memory, so the probe plays it with three fixed ones (section 6)."""
+    return ("deep01", "deep01-cfr50", "deep01-wiz50") if name == "deep01" else (name,)
+
+
 def faults(plan: dict) -> list[str]:
     """Why a run of probe matches cannot be judged. The runner asks this before the first hand."""
     checks = [(plan["blocks"] == BLOCKS, f"it needs {BLOCKS} blocks"), (plan["count"] == 100, "it needs 100 deals"),
               (plan["split"] == SPLIT, f"it needs {SPLIT} flops"), (plan["repeat_of"] is None, "it is a repeat"),
-              (list(plan["opponents"].values()) == ["probe"], "the only opponent must be the probe"),
-              ("app" in plan["arms"].values(), "there is no app bot")]
+              (plan["opponents"] == {"probe": "probe"}, "the only opponent must be the probe, with its own name"),
+              ("app" in plan["arms"].values(), "there is no app bot"),
+              (not any(n.startswith("deep01") for n in plan["arms"].values())
+               or set(versions("deep01")) <= set(plan["arms"].values()), "deep01 needs its three memories")]
     return [why for ok, why in checks if not ok]
 
 
@@ -85,13 +98,15 @@ def rule(run, base: str, candidate: str) -> dict:
     """
     plan, table = losses(run)
     label = {name: arm for arm, name in plan["arms"].items()}
-    if base not in label or candidate not in label:
+    if base not in label or not set(versions(candidate)) <= set(label):
         raise report.Rejected("The probe run has other bots")
     if faults(plan):
         raise report.Rejected(f"The probe run cannot be judged: {'; '.join(faults(plan))}")
     if base != "app":
         raise report.Rejected("The base arm is not the app bot")
-    return stats.probe_rule(table[label[base]], table[label[candidate]])
+    results = {name: stats.probe_rule(table[label[base]], table[label[name]]) for name in versions(candidate)}
+    worst = max(results, key=lambda name: results[name]["extra_loss"]["low"])
+    return dict(results[worst], version=worst, versions=results)
 
 
 def size(run, base="app", other="rehearsal") -> dict:

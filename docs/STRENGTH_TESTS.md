@@ -300,7 +300,7 @@ The leaks are in CFR-NLHE and not in the app bot. The app bot has large leaks of
 | Six exploit players, 500 blocks each | 20 minutes |
 | Probe, 200 blocks | 1.6 hours |
 
-The probe needs about 8 hours for the app bot, `price01` and three `deep01` memories. The first two rows need about 2 hours for three bots. A slower candidate needs more time. `deep01` has not been timed, because no candidate may load in step 3.
+The probe needs about 8 hours for the app bot, `price01` and three `deep01` memories. The first two rows need about 2 hours for three bots. A slower candidate needs more time. `deep01` was timed in step 4.
 
 **Decision, 31 December 2026:** Claude and Codex both accept step 3. P3 stays failed. Before the first candidate hand:
 
@@ -308,6 +308,36 @@ The probe needs about 8 hours for the app bot, `price01` and three `deep01` memo
 2. Compare each candidate's answers for all hands with its normal answers on 10,000 decisions. The allowed difference is 0.000001.
 3. Time each candidate, and correct the estimate above.
 4. Compare the exploit players with a candidate loaded and in a fresh process, on 5,000 decisions. The allowed number of differences is 0.
+
+### Step 4: checks and frozen plan, before the first candidate hand
+
+The owner started step 4 on 31 December 2026, for both candidates. The exam stays locked.
+
+| Check | price01 | deep01 |
+|---|---|---|
+| Same moves and labels as in the saved matches of 28 and 29 December | 5,394 decisions, 0 different | 5,735 decisions, 0 different |
+| Answers for all hands equal the normal answers, 10,000 decisions for each bot and memory (limit 0.000001) | 0 different | 0 different with each of the three memories. Largest gap 0.0000006 |
+| Exploit players in a fresh process and with the candidate loaded, 5,000 decisions | 0 different | 0 different |
+| Average time of a probe decision, 5 processes together (app bot 0.33 seconds) | 0.42 seconds | 0.42 to 0.44 seconds |
+
+**The two memories with 50 hands** are in `strength/memories.json`. They are the first 50 hands of one history in the saved `deep01` matches against CFR-NLHE and WizGTO (block 0, first leg). So no new hand was needed. Only the public moves are kept.
+
+**Corrected time:** about 2 hours for the first two runs together, and 9 to 10 hours for the probe run.
+
+**Reviews before the start:** Codex rejected the first version twice, because of checks around the bots and the choice. No candidate had played. All points are fixed, and Codex accepted the final version.
+
+**The three runs.** They run one at a time, because WizGTO has a clock. Nobody opens a result before all three are complete. Each run has one use. The names, run keys and sizes are fixed here:
+
+| Run and run key | Bots | Opponents | Blocks |
+|---|---|---|---|
+| `step4-match` | app, price01, deep01 | The five development opponents | 500 |
+| `step4-exploit` | app, price01, deep01 | The six exploit players | 500 |
+| `step4-probe` | app, price01, deep01, deep01-cfr50, deep01-wiz50 | The probe | 200 |
+
+- In the first two runs, `deep01` starts each history of 100 hands with an empty memory and learns from the public moves. In the probe run, its memory never changes.
+- For `deep01`, the probe rule uses the memory with the worst result. An alarm with one memory is an alarm.
+- The pass rules are in section 5 and the choice rule is in section 2. Nothing changes after the first hand. All three runs finish, also when a bot already failed one rule.
+- `python -m strength.candidates play match` (or `exploit`, `probe`) starts a run with exactly this plan. `python -m strength.candidates choose` checks the three plans again and gives both verdicts and the choice.
 
 ## 8. Build order
 

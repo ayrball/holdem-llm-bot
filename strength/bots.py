@@ -1,4 +1,4 @@
-"""The bots under test: the app bot, a changed copy for rehearsals, and locked candidates."""
+"""The bots under test: the app bot, a changed copy for rehearsals, and the candidates."""
 from __future__ import annotations
 
 from contextlib import contextmanager
@@ -113,10 +113,8 @@ class Rehearsal(App):
 
 def make(name: str) -> core.Player:
     if name in CANDIDATES:
-        # Step 4 loads them with eval.price_test.Assessment() for price01, and with
-        # learning.large_pot.restore(eval.deep_match.baseline(), 3) for deep01, both
-        # with the arm "calibrated" (cfrpair.py in the review evidence).
-        raise RuntimeError(f"{name} is locked. A candidate may play only after the step 3 checkpoint.")
+        from strength.candidates import Normal
+        return Normal(name)
     if name in ("app", "app-copy"):
         bot = App()
         bot.name = name

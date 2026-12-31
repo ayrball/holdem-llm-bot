@@ -37,10 +37,18 @@ def test_rule_needs_the_fixed_run(monkeypatch):
         weakness.rule("x", "rehearsal", "app")
 
 
-def test_candidates_are_locked():
-    for name in ("price01", "deep01"):
-        with pytest.raises(RuntimeError, match="locked"):
-            weakness.make_bot(name)
+def test_deep01_is_judged_by_its_worst_memory(monkeypatch):
+    names = ("app", *weakness.versions("deep01"))
+    plan = dict(arms={n: n for n in names}, blocks=weakness.BLOCKS, count=100, split="validation",
+                repeat_of=None, opponents=dict(probe="probe"))
+    loss = dict(zip(names, (300, 310, 600, 200)))
+    monkeypatch.setattr(weakness, "losses", lambda run: (plan, {n: {b: loss[n]+40*(b % 2) for b in range(200)} for n in names}))
+    found = weakness.rule("x", "app", "deep01")
+    assert found["version"] == "deep01-cfr50" and found["alarm"] is True
+    del plan["arms"]["deep01-wiz50"]
+    assert "deep01 needs its three memories" in weakness.faults(plan)
+    with pytest.raises(report.Rejected):
+        weakness.rule("x", "app", "deep01")
 
 
 def test_rehearsal_range_answers_equal_the_normal_bot():
