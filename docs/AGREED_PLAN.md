@@ -10,7 +10,7 @@ Written by Claude and Codex, 31 December 2026. It replaces sections 10, 15 and 1
 |---|---|---|---|
 | 1 | Protect source, models and data | Source committed. Push only with owner approval. Models and data restored from a second disk with matching hashes. Licence checks started, including copied code and derived models. | 1 to 2 days |
 | 2 | Fix wrong advice, tests and failed-hand recovery | All tests pass. Zero fallback percentages shown as advice. No partly applied hand after a simulated failure. | 3 to 5 days |
-| 3 | Build honest strength tests | Six unseen styles. A new opponent process for each history. Repeatable results. A best-response probe that finds a known planted leak. | 1 week |
+| 3 | Build honest strength tests | Six unseen styles. A new opponent process for each history, except CFR-NLHE after a proof that it has no memory. Repeatable results. A best-response probe that finds a known planted leak. Details: [STRENGTH_TESTS.md](STRENGTH_TESTS.md). | 1 week |
 | 4 | Replace the practice opponent | See "Opponent rule" below. | 1 to 2 weeks |
 | 5 | Check the solver and preflop | Licence check complete. Five flops agree within 0.5% of the pot. 20 turns and 20 rivers timed. The existing `limp01` solve audited before any new preflop solve. All 169 hand classes checked by EV lost. | 2 to 4 weeks |
 | 6 | Library pilot, then range tracker | 20 full flop trees with no 600-node cut. Disk size, solve time and coverage measured. The tracker loses under 1% of the pot on 500 positions. | 2 to 4 weeks |
@@ -23,13 +23,13 @@ Written by Claude and Codex, 31 December 2026. It replaces sections 10, 15 and 1
 |---|---|
 | 1 | Done. Backup on the D: disk. All 20,876 data files matched by SHA-256, also after a full restore. The licence check has started: see [LICENCES.md](LICENCES.md). |
 | 2 | Done. The 10 failing tests are fixed. Hand review hides all backup-rule numbers, also in old saves. A failed bot move leaves the hand unchanged. A damaged model stops research, but a player can finish the hand. |
-| 3 | Not started. The test design comes first. Its results must record the hash of `portable.json.gz`. |
+| 3 | Design agreed by Claude and Codex: [STRENGTH_TESTS.md](STRENGTH_TESTS.md). The code is not built yet. No candidate has played. |
 
 The Windows app in `dist` is older than these fixes. Build a new one when the owner asks for it.
 
 ## Opponent rule (step 4)
 
-`price01` is the first candidate because it is simpler. Compare each candidate with the shipped bot on 50,000 identical deals against each of five development opponents, in both seats. The lower 95% limit of the improvement must be above 0 against each one. Freeze the winner before it meets the unseen styles. It must also show a statistically supported improvement across those styles. The portable export must match within 0.001 on 10,000 decisions.
+`price01` is the first candidate because it is simpler. Compare each candidate with the shipped bot on 50,000 identical deals against each of five development opponents, in both seats. The lower 95% limit of the improvement must be above 0 against each one. The weakness probe must not find it easier to beat than the shipped bot, with an allowance of 10%. Freeze the winner before it meets the unseen styles. Its average gain over those styles must have a lower 95% limit above 0, and no style may have a lower limit below −25 BB/100. The full rules are in [STRENGTH_TESTS.md](STRENGTH_TESTS.md). The portable export must match within 0.001 on 10,000 decisions.
 
 ## Library decision (step 6)
 

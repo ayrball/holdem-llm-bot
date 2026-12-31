@@ -1,0 +1,222 @@
+# Strength tests: the design for step 3
+
+Written by Claude and challenged by Codex, 31 December 2026. **Status: agreed. Building may start.** Codex rejected the first draft and accepted the second with three corrections. All three are in this version. No candidate has played under this design.
+
+**The question:** does a new bot really play better than the bot in the app, or did it only learn to beat its training partners?
+
+**Three tests answer it:**
+
+1. **Development match.** The new bot and the app bot play the same deals against five known opponents.
+2. **Final exam.** The winner plays the same deals as the app bot against six styles that no bot used for training or selection.
+3. **Weakness probe.** A program that can see the bot's strategy, but not its cards, looks for ways to beat it.
+
+**Words used here**
+
+| Word | Meaning |
+|---|---|
+| BB/100 | Big blinds won per 100 hands |
+| Arm | One bot under test |
+| Block | 100 deals. Each deal is played twice, once from each seat. One block has 200 hands for each arm |
+| History | The 100 hands of one arm, in one seat order, against one opponent in one block |
+| Gain | The new bot's result minus the app bot's result on the same deals |
+
+## 1. What the saved results show
+
+These figures come from hands that were already saved. No new match was played.
+
+| Measurement | Result | Decision |
+|---|---|---|
+| Spread of the gain over the real app bot, per block | 127 (CFR-NLHE), 205 (limp-and-shove script), 153 to 217 (WizGTO versions) | Plan with 220 |
+| Precision with 500 blocks at that spread | ±19 BB/100 for each opponent | A true gain of 33 passes one opponent 92% of the time, but all five only about 65% of the time |
+| Gains already seen for `price01` | +43 against CFR-NLHE (spread 127), +168 to +284 against the others | At least 7 standard errors with 500 blocks, so the size is enough for this step |
+| All-in luck removed from the results | Spread 41.3 became 44.7, and 40.5 became 40.1 | Do not use it. It adds work and does not help |
+| False passes of a bot with no gain, 500 blocks | 2.2% to 3.1%. The target is 2.5% | Use the simple t interval over blocks |
+| WizGTO decisions cut short by its clock | 0 of 449,775 | Keep WizGTO. Reject any block with a cut decision |
+| GPU and processor hand comparisons | 160 checked, 0 different | The GPU may do them |
+| CFR-NLHE start | 27 seconds and 1.4 GB | It needs the exception in section 4 |
+
+The spread figures use 50 or 100 blocks, so they are estimates. Neighbouring blocks had a correlation of 0.12 and −0.06 in two older runs. Blocks use separate deals, so it should be 0. The report must also calculate each interval with groups of 10 blocks. It must warn when that interval is over 25% wider.
+
+## 2. The bots under test
+
+- **App bot:** `riverlab.decide` from a fixed commit, with the fixed `portable.json.gz`. An older test used the wrong "shipped" bot. So the app bot must call `riverlab.decide` directly, and never through `eval.hunl_paired.Candidate` or `eval.price_test.Assessment`.
+- **Proof that it is the real app bot:** replay 5,000 saved decisions through the app's own path (`Table` and `Match`) and through the test path, with the same random draws. Compare what the bot sees, the model hash, the source label, all probabilities and the move. The allowed number of differences is 0. The backup rule stays in, because the real app bot uses it for about half of its moves.
+- **Candidates:** `price01` first, then `deep01`. Each has a manifest with the hash of every weight and source file.
+- **What a bot sees:** only the `Snapshot` of its own seat. It never gets the deal, the opponent's cards, the name of the opponent or the test.
+- **Damaged model:** the test refuses to start when `strategy.BACKUP_ON_DAMAGE` is on.
+- **Illegal move or crash:** the whole run stops. A failed hand is never skipped.
+
+**Choice between candidates**
+
+- Neither passes the development rules: choose neither.
+- One passes: choose that one.
+- Both pass: choose `price01`, because it is simpler. Choose `deep01` only if the lower 95% limit of its gain over `price01`, averaged over the five opponents, is above 0.
+
+## 3. The opponents
+
+### Development: five known opponents
+
+| # | Opponent | Why |
+|---|---|---|
+| D1 | CFR-NLHE v0.5.5 | The strongest opponent on this computer |
+| D2 | WizGTO, original | It adapts to the player |
+| D3 | WizGTO with 75% pot bets and extra bluffs | It shows if a bot only knows the original 60% bet size |
+| D4 | The limp-and-shove script from the review | It attacks the known leak of the app bot |
+| D5 | The `pressure` script in `eval/matches.py` | It bets with every hand |
+
+All five have met Riverlab bots before. They can never count as unseen. The same is true for Slumbot, the PyPokerEngine players and the other `eval/matches.py` scripts. Slumbot does not offer the same deal twice, so it is not in these tests.
+
+### Final exam: six unseen styles
+
+| # | Style | What it does | What varies between players |
+|---|---|---|---|
+| E1 | Rock | Plays few hands. Bets only strong hands. Folds to pressure | Hands played, folding point |
+| E2 | Caller | Plays many hands. Calls too much. Almost never bluffs | Calling point, hands played |
+| E3 | Bluffer | Raises and bets often, with large overbets | Bluff rate, bet size from 1.25 to 2 pots |
+| E4 | Trapper | Checks strong hands, then raises | Trap rate, raise size |
+| E5 | Odd sizes | Limps, raises the minimum, leads into the raiser, bets 20% to 180% of the pot | Each size and limp rate |
+| E6 | Counter-puncher | Starts with sound pot odds. After 20 hands it attacks the habits it has seen | Speed and strength of the change |
+
+- Each block draws a new player of that style. So 500 blocks test 500 players, not one lucky choice. Both arms meet the same players.
+- Each style sees only its own cards and public moves. It judges its hand with its own small code, not with a Riverlab model.
+
+**Habit check before freezing.** Each style plays only CFR-NLHE. It must not meet the app bot or a candidate, so nobody can tune it for or against them. The targets are fixed now:
+
+| Style | Hands played, both seats | Folds to a bet after the flop | Bets when it can | Raises after its own check | Other target |
+|---|---|---|---|---|---|
+| E1 Rock | 15% to 35% | 55% to 80% | 10% to 30% | Under 5% | Weak hands in under 5% of its bets |
+| E2 Caller | 70% to 95% | 10% to 30% | 5% to 25% | Under 5% | Raises under 5% of bets it meets |
+| E3 Bluffer | 70% to 95% | 25% to 50% | 55% to 85% | 5% to 20% | Over half of its bets are above 1 pot |
+| E4 Trapper | 45% to 75% | 35% to 55% | 15% to 40% | 25% to 50% | Checks at least 60% of its strong hands first |
+| E5 Odd sizes | 60% to 90% | 30% to 55% | 40% to 65% | 5% to 20% | Limps 40% to 80% of button hands. At least 80% of its bets are outside the app menu |
+| E6 Counter-puncher | 50% to 80% | Changes | Changes | 5% to 20% | After 50 hands, its bluff rate against a scripted folder is at least twice its rate against a scripted caller |
+
+- **Different from each other:** all 11 opponents answer the same 2,000 saved positions. Their moves fall into five groups: fold, check or call, small bet, normal bet, overbet. For each exam style, the average difference in these rates from every other opponent must be at least 15 percentage points. If a style misses a target, change the style and run the check again. No score against a Riverlab bot is involved.
+- After the check, the hash of the style code goes into this file. A later change makes a new exam version.
+
+**No strong, balanced opponent is in the exam.** The only one on this computer is CFR-NLHE, and the bots trained with it. Slumbot is strong and independent, but it is an outside service and cannot repeat a deal. It can be a separate report in step 4 if the owner agrees. It is not part of the pass rule.
+
+**What "unseen" means.** Claude and Codex can both read the style code, so the styles are not secret. Unseen means that no training and no choice of a bot used them. Four controls protect this:
+
+1. A test fails if code in `learning/` imports the styles or reads the exam results. The reviewer also reads the candidate code and its training list for rules aimed at the styles.
+2. **Nobody can choose the exam deals.** First, all files are frozen and their hashes go to GitHub with a future round number of the public random service [drand](https://drand.love). After that round appears, its value and the hashes together make the exam seed. The seed sets the deals and the players. Anyone can check it later.
+3. `docs/STRENGTH_EXAMS.md` lists every exam. The entry is pushed before the exam starts. A failed or stopped exam stays in the list.
+4. **One opening uses up all six styles.** After that they become development opponents. The next exam needs new style families.
+
+## 4. Fair and repeatable matches
+
+- **Deals:** both arms get the same cards, both seats, the same opponent player and the same random draws for the same public moves. All opponents in a test use the same deals in the same block.
+- **Flops:** development uses validation flops (175 types) without the 8 that `price01` used in training. The exam uses the test flops (165 types). None of 7,455 sampled deals from saved matches used a test flop. Deals come from a normal shuffle, and deals with other flops are skipped. So each allowed flop type keeps its natural frequency.
+- **Seeds:** development uses a new range. A check refuses seeds that older runs used.
+- **New process for each history:** WizGTO and every script or style start as a new process for each arm, seat order and block. The bots under test get a new, empty memory for each history.
+- **Exception for CFR-NLHE:** it needs 27 seconds to load. New processes would add about 7.5 hours for each arm. It is a fixed table, so one process may serve many histories after this proof. First, read its code for stored state and list all of it. Then compare the full probabilities, not only the moves, with a fresh process on 5,000 positions. Include repeated positions, unusual bet sizes, mixed histories, both arms in turn, and one run of 50,000 decisions. The allowed number of differences is 0. Repeat the proof for each new version. **This changes the agreed wording of step 3.**
+- **WizGTO clock:** a decision with the `:short` mark cancels the block. The block runs again from the start with the same seed. After three cancelled blocks the run stops.
+- **Size:** 500 blocks for each opponent and arm. That is 50,000 deals and 100,000 hands. The number is fixed. No early stop and no extra blocks.
+- **No early look:** the runner prints only the number of finished blocks. The report tool refuses to open an incomplete run.
+- **Records:** each run saves the hash of every project file, weight file and opponent file that it opened, found automatically. A hand-written list missed `portable.json.gz` before. It also saves the library versions, seeds and every move.
+- **Second check:** `eval.hunl_progress.settle` calculates each payoff again without PokerKit.
+- **Load:** at most 6 processes. Each CFR-NLHE process needs 1.4 GB, and about 15 GB is free.
+
+## 5. The pass rules for a candidate
+
+All limits below are the ends of a 95% interval over blocks. All sizes and allowances are fixed before the first candidate hand.
+
+**Development match, both of these:**
+
+1. Against each of the five opponents, the lower limit of the gain is above 0.
+2. The probe does not find the candidate easier to beat than the app bot, with an allowance of 10%. For each matched block, calculate the candidate's loss minus 1.10 times the app bot's loss. The upper limit of this value must be below 0. Use this rule only if the lower limit of the app bot's own loss is above 0. **This rule is new.**
+
+**Final exam, both of these:**
+
+1. Take the average gain over the six styles inside each block, with equal weight. Its lower limit is above 0.
+2. For each style, the lower limit of the gain is above −25 BB/100. A bot with a true gain of 10 passes this for one style about 94% of the time. A bot that really loses 25 passes 2.5% of the time.
+
+The average says how the bot does against this mix of six styles. It is not a promise for other players.
+
+**Words for the result**
+
+| Result | Report as |
+|---|---|
+| Lower limit above 0 | Better |
+| Upper limit below 0 | Worse |
+| Upper limit below 10 BB/100, and 0 inside | No useful gain |
+| All other results | Unclear. This is not a pass, and it does not prove that there is no gain |
+
+**An unclear result is not a pass, and the test does not run again for the same candidate.** More attempts would let a weak bot pass by luck. The candidate needs a real change first.
+
+Every report lists the worst opponent first. It also shows the bot's own result, not only its gain. A bot can gain 40 and still lose.
+
+## 6. The weakness probe
+
+**Method:** local best response, from [Lisý and Bowling, 2016](https://arxiv.org/abs/1612.07547). At each move the probe does this:
+
+1. It asks the bot what it would do with every possible hand. From the bot's earlier moves, it works out how likely each hand is.
+2. It calculates the value of a fold, a call and three bets: half pot, pot and all-in. It assumes that both players check to the end after that.
+3. It plays the best one.
+
+**Rules**
+
+- The probe never sees the bot's real cards. A test swaps the bot's hidden cards and requires the same probe move whenever the public moves are the same.
+- Before the flop, the probe only checks or calls. So it does not search for weaknesses in raises before the flop. Step 5 checks preflop.
+- The probe really plays the hands. Its true average win is a **lower limit** of what a perfect opponent could win. A measured average can be too high by luck, so report the lower end of its 95% interval. A small number does not prove that the bot is safe.
+- After each bot move, also before the flop, it updates how likely each hand is. It removes hands that use its own cards or the board. After its own possible bet, it uses only the hands that would not fold.
+- A question about all hands must not change the bot's memory or show a future random draw. A test asks the questions twice and compares the bot's state.
+- Its answers for all hands must equal the bot's normal answers on 10,000 decisions. The allowed difference is 0.000001.
+- `deep01` changes with its memory. Test it with three fixed memories: empty, 50 hands against CFR-NLHE and 50 hands against WizGTO. Report the worst. This does not cover other memories.
+
+**Cost:** one question about all hands takes 0.3 to 2.0 seconds now, measured on saved positions. A decision needs about four questions. Stored hand comparisons and grouped network calls must bring the average decision under 1.5 seconds. If not, stop and change the design before the long run.
+
+### Proof that the probe works
+
+| Test | Pass rule |
+|---|---|
+| P1. Small river game with a known answer | See below. Correct within 0.001 of the pot |
+| P2. 200 flop, 200 turn and 200 river positions, with ties, raises and all-ins | Separate code calculates the hand chances and the value of each choice. Both agree within 0.000001 of the pot |
+| P3. Folds too much: CFR-NLHE that always folds to a flop bet | See below |
+| P4. Calls too much: CFR-NLHE that never folds on the river | See below |
+| P5. The same two leaks at 25% strength | Report only. This shows how small a leak it can find |
+
+**P1:** the pot is 1. The bot has the best hand half of the time and a hopeless hand half of the time. The probe always holds a hand between them. The bot can bet 1.
+
+- *Correct play:* the bot always bets its best hands and half of its hopeless hands. A call and a fold have the same value for the probe. The probe wins 0.25 on average.
+- *Planted leak:* the bot bets all its hopeless hands. The probe must always call, and it must win 0.50.
+
+**P3 and P4 must show the right cause, not only a win.** Both of these are necessary:
+
+1. **Right moves:** take 500 saved positions where the leak matters: flop positions for P3, river positions for P4. Separate code calculates the best choices against the planted bot and against the normal bot. The probe must make a best choice every time, against both. Any choice within 0.000001 of the pot of the highest value counts as a best choice, because several can be equal. In at least 100 of the 500 positions, the two bots must have no best choice in common. Select these positions before the probe is tested.
+2. **Right result:** play from 2,000 saved positions of the same kind. The probe wins more from the planted bot than from the normal one, with a lower limit above 0. First measure the spread on 200 other positions. If 2,000 is too few for a clear answer, set the larger number before the test.
+
+A simple script that knows the leak plays the same positions. Its result is in the report, but it is not a pass rule.
+
+The leaks are in CFR-NLHE and not in the app bot. The app bot has large leaks of its own, and they could hide the planted one.
+
+## 7. Step 3 is done when
+
+1. All six styles pass their habit check, and their hash is in this file.
+2. **App bot against itself:** two arms with the same bot give 0 different hands in 20 blocks against each of the five development opponents and two simple rehearsal scripts.
+3. **Repeat:** the same blocks in another order, with 1 and 6 processes, and with other work on the computer, give identical moves.
+4. **Planted fault in the test itself:** the report tool rejects a missing block, a changed file, a repeated seed and a wrong payoff.
+5. The probe passes P1 to P4, and its 10% rule has a fixed number of hands. That number comes from the spread of the paired difference between the app bot and a rehearsal bot. It must give a 90% chance to pass when both bots lose the same amount. The report shows the total computer time, with all three `deep01` memories. Claude and Codex review that cost before step 4.
+6. The app-bot proof and the CFR-NLHE proof pass.
+7. Claude and Codex both accept the evidence. `price01` and `deep01` play for the first time in step 4.
+
+**The app bot and the candidates never meet the exam styles in step 3.** The habit check runs the styles through the same runner with CFR-NLHE as the player. So the runner is tested, and no exam score exists before the exam.
+
+## 8. Build order
+
+| Part | Work | Computer time (estimate) |
+|---|---|---|
+| A | Runner, records, statistics, report tool | Minutes |
+| B | Five development opponents, CFR-NLHE proof | Minutes |
+| C | Six styles and habit check, then freeze | Under 1 hour |
+| D | Probe, P1 and P2, speed check | Minutes |
+| E | Probe P3 to P5 | 1 to 3 hours |
+| F | Repeat tests, then the Codex checkpoint | Under 1 hour |
+
+In step 4, the development match needs about 1 to 2 hours with 6 processes. The exam needs about the same. New code goes in one folder, `strength/`. It replaces the separate match scripts for new tests. Old scripts and results stay as they are.
+
+## 9. What these tests cannot show
+
+- They do not measure skill against real people. Step 8 does that.
+- The styles are programs that Claude and Codex wrote. They cover known habits, not every player.
+- A pass means "better than the app bot". It does not mean "close to perfect play" or "as good as GTO Wizard".
