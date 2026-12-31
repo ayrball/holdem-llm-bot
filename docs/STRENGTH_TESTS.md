@@ -199,6 +199,15 @@ Every report lists the worst opponent first. It also shows the bot's own result,
 1. **Right moves:** take 500 saved positions where the leak matters: flop positions for P3, river positions for P4. Separate code calculates the best choices against the planted bot and against the normal bot. The probe must make a best choice every time, against both. Any choice within 0.000001 of the pot of the highest value counts as a best choice, because several can be equal. In at least 100 of the 500 positions, the two bots must have no best choice in common. Select these positions before the probe is tested.
 2. **Right result:** play from 2,000 saved positions of the same kind. The probe wins more from the planted bot than from the normal one, with a lower limit above 0. First measure the spread on 200 other positions. If 2,000 is too few for a clear answer, set the larger number before the test.
 
+**Sizes, fixed on 31 December 2026 before the main runs.** The pilots used 200 other positions each.
+
+| Test | Pilot gain (95% limits), BB/100 | Needed for a 90% chance | Fixed size |
+|---|---|---|---|
+| P3 | −60 (−701 to +581) | 11,214 positions | 20,000 positions |
+| P4 | +1,845 (+28 to +3,663) | 440 positions | 2,000 positions |
+
+The P3 pilot is too small to show a gain. Its spread is 4,539 chips for each position, because all-in hands win or lose about 20,000 chips. The probe's own calculated gain in the same positions is 139 on average, and never below 0. The needed size uses that gain and the measured spread. If the main run does not pass, P3 fails.
+
 A simple script that knows the leak plays the same positions. Its result is in the report, but it is not a pass rule.
 
 **Why the P3 leak stops at the pot (changed on 31 December 2026, before the main run; Codex agreed):** CFR-NLHE has no trained answer to a very large all-in on the flop. It folds or calls at random, 50% each, with every hand. The first P3 bot folded to every flop bet. This removed that larger weakness, so the probe won less from it: -1,363 BB/100 on 60 rehearsal positions (-2,627 to -99). Now the planted bot folds only to a bet or raise of at most pot size. A pot-sized raise has its normal poker meaning: the player first calls, and then raises by the size of the pot. So the bot folds when the amount to call is not more than all other chips in the pot. For larger bets it plays as normal. On the same 60 positions the calculated gain was never below 0, and it was above 0 on 31. So P3 proves nothing about folds to bets above the pot. If this version fails, P3 fails. No other leak may replace it.
