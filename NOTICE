@@ -10,3 +10,8 @@ GTOpen LICENSE source: 46eb2094f1ec410a3f951e06ee30dcb1bc2ce8e7 (later revision)
 The runtime pin predates the LICENSE file. The later revision also changes server code.
 The V1G tests use extracts of GTOpen output from 9c5d3h, 200bb Lab ranges.
 postflop-solver source: 9d1509fe5077d019825f833eed04b16d342dfda1
+
+data/models/drill_predictions.json holds estimates from Qwen3-0.6B (https://huggingface.co/Qwen/Qwen3-0.6B),
+licensed under Apache License 2.0, with weights that this project changed by further training.
+data/models/fold_predictions.json and data/opponents/responses-v1.json are derived from CC BY 4.0 data.
+See docs/SOURCES.md and docs/OPPONENTS.md for the authors and links.
