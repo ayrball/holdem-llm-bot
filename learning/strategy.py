@@ -6,7 +6,10 @@ import json
 import math
 import pickle
 import random
+import sys
+import zlib
 from collections import defaultdict
+from functools import lru_cache
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -278,8 +281,7 @@ def _load():
 def ready() -> bool:
     """Return whether the local CPU policy is available."""
     if MODEL.with_name("portable.json.gz").is_file():
-        from learning.portable import layers
-        return bool(layers())
+        return predict_mix(("check",), [0.] * 54) is not None
     return _load() is not None
 
 
@@ -310,10 +312,25 @@ def half_pot_response(s: Snapshot):
     return predict_mix(s.legal[:3], features + strength(s.board, s.hole_own))
 
 
+@lru_cache(maxsize=1)
+def _warn_damaged_once(message):
+    print(f"Riverlab cannot read its trained model ({message}). The bot will use its backup rule.",
+          file=sys.stderr, flush=True)
+
+
+def _warn_damaged(exc):
+    _warn_damaged_once(f"{type(exc).__name__}: {exc}")
+
+
 def predict_mix(legal, features):
     if MODEL.with_name("portable.json.gz").is_file():
         from learning.portable import probabilities
-        return dict(zip(legal, probabilities(features, len(legal)), strict=True))
+        try:
+            probs = probabilities(features, len(legal))
+        except (OSError, EOFError, zlib.error, ValueError, TypeError, KeyError, IndexError, ArithmeticError) as exc:
+            _warn_damaged(exc)
+            return None
+        return dict(zip(legal, probs, strict=True)) if all(map(math.isfinite, probs)) else None
     model = _load()
     if model is None:
         return None

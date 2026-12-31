@@ -1,5 +1,6 @@
 """Private local game controller. A policy receives only its acting seat's snapshot."""
 from collections import OrderedDict
+from copy import deepcopy
 from dataclasses import dataclass, field
 from functools import lru_cache
 from itertools import combinations, permutations
@@ -297,6 +298,11 @@ class Table:
                 return game.view()  # retry after lost reply
             if not isinstance(body["action"],str):
                 raise ValueError("Choose an action")
-            game.step(body["action"])
+            # Play on a copy. If the bot fails after the player's move, the saved
+            # hand stays as it was and the player can send the move again.
+            trial = deepcopy(game)
+            trial.step(body["action"])
+            view = trial.view()
+            self.matches[body["id"]] = trial
             self.matches.move_to_end(body["id"])
-            return game.view()
+            return view

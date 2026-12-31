@@ -223,7 +223,7 @@ class Handler(BaseHTTPRequestHandler):
             return
         except Exception:
             traceback.print_exc()
-            self.reply({"error":"Could not complete this hand. Deal again."},500)
+            self.reply({"error":"Riverlab could not finish that step. Nothing changed. Try again."},500)
 
 
 def main():

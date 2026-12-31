@@ -66,18 +66,20 @@ def wager(snapshot, total):
 
 
 def submit(table, game, token):
-    hand = game.hand
+    """Send one move. Return the reply and the saved game, which is a new object after each move."""
     view = game.view()
     request = dict(id=view["id"], seq=view["seq"], action=token)
     result = table.play(request)
+    game = table.matches[view["id"]]
+    hand = game.hand
     length = len(hand.history)
     require(result["seq"] == view["seq"] + 1, "Incorrect sequence")
     require(table.play(request) == result, "Duplicate request changed response")
     require(table.play(dict(request, action="fold")) == result, "Stale request changed response")
-    require(len(hand.history) == length, "Duplicate request changed history")
+    require(table.matches[view["id"]] is game and len(hand.history) == length, "Duplicate request changed history")
     if not hand.over:
         require(not result["villain"] and not result["review"] and not result["showdown"], "Premature reveal")
-    return result
+    return result, game
 
 
 def verify_result(game, result):
@@ -127,12 +129,14 @@ def check(case):
                 try:
                     table.play(dict(id=initial["id"], seq=1, action=wager(s, bad)))
                 except IllegalAction:
-                    require(game.view() == initial and game.notes == notes, "Rejected wager mutated the table")
+                    kept = table.matches[initial["id"]]
+                    require(kept.view() == initial and kept.notes == notes, "Rejected wager mutated the table")
                 else:
                     raise ValueError("Invalid wager accepted")
                 tally["rejected"] += 1
         token = wager(s, total)
-        result = submit(table, game, token)
+        result, game = submit(table, game, token)
+        hand = game.hand
         offset = len(prefix)
         step = hand.history[offset]
         require(step.to == total and step.add == total-s.bets[s.seat], "Wager changed")
@@ -149,7 +153,8 @@ def check(case):
         tally["custom" if custom else "menu"] += 1
         while not hand.over:
             # Complete each hand. Raise responses give us human folds to check.
-            result = submit(table, game, "fold" if "fold" in result["legal"] else "check")
+            result, game = submit(table, game, "fold" if "fold" in result["legal"] else "check")
+            hand = game.hand
         verify_result(game, result)
         if hand.history[-1].token == "fold":
             tally["human_folds" if hand.history[-1].seat == game.seat else "bot_folds"] += 1
