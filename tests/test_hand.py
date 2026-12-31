@@ -1,9 +1,10 @@
 """PokerKit wrapper: seats, legality, menu tokens, chip conservation, snapshots."""
 import random
+from dataclasses import asdict
 
 import pytest
 
-from engine.deal import make_deal
+from engine.deal import Deal, make_deal
 from engine.hand import Hand, IllegalAction
 from engine.menus import V1G
 
@@ -51,17 +52,88 @@ def test_off_tree_bet_is_recorded_and_leaves_tree():
 
 
 def test_canon_prefix_and_draw():
+    h = Hand(make_deal(42, 0), STACK, V1G, action_key="replay")
+    other = Hand(make_deal(17, 5), STACK, V1G, action_key="replay")
+    first = h.rng_u()
+    assert first == other.rng_u()
+    assert new_hand().action_key != new_hand().action_key
+    for hand in (h, other):
+        hand.apply("raise:250")
+    assert h.canon_prefix() == "raise:250"
+    assert first != h.rng_u() == other.rng_u()
+
+
+@pytest.mark.parametrize("seat", [0, 1])
+def test_snapshot_only_depends_on_visible_information(seat):
     h = new_hand()
-    assert h.rng_u() == 0.7683582699655918
-    h.apply("raise:250")
-    assert h.canon_prefix() == "raise:250" and h.rng_u() == 0.5525652107581241
+    deck = list(h.deal.deck)
+    i = 2 * (1 - seat)
+    deck[i:i+2], deck[7:9] = deck[7:9], deck[i:i+2]
+    other = Hand(Deal("different", tuple(deck)), STACK, V1G)
+    public_id = h.snapshot(seat).hand_id
+    assert public_id not in (h.hand_id, h.snapshot(1-seat).hand_id, other.snapshot(seat).hand_id)
+    for token in ("raise:250", "call", "check", "bet:375"):
+        h.apply(token)
+        other.apply(token)
+        a, b = asdict(h.snapshot(seat)), asdict(other.snapshot(seat))
+        assert not {"deal_key", "rng_u", "action_key"} & a.keys()
+        assert a.pop("hand_id") == public_id
+        b.pop("hand_id")
+        assert a == b
 
 
-def test_snapshot_hides_opponent_cards():
-    for i in range(200):
-        h = new_hand(7, i)
-        opp = "".join(h.snapshot(1).hole_own)
-        assert opp[:2] not in repr(h.snapshot(0)) and opp[2:] not in repr(h.snapshot(0))
+FLOP = ("raise:250", "call")
+
+
+@pytest.mark.parametrize("prefix,bad", [
+    ((), token) for token in ("allin:1", "allin", "call:55", "fold:", "check", "bet:250",
+                             "raise:199", "raise:20001", "raise:20000", "raise:+250", "raise:0250")
+] + [(FLOP, "raise:375"), (FLOP, "check:0"), (FLOP, "call"),
+     (FLOP + ("bet:375",), "bet:938"), (FLOP + ("bet:375",), "allin:938")])
+def test_rejection_is_atomic(prefix, bad):
+    h = new_hand()
+    for token in prefix:
+        h.apply(token)
+
+    def state():
+        return h.snapshot(0), h.snapshot(1), h.actor, h.tree, h.off_tree, len(h.state.operations)
+
+    before = state()
+    with pytest.raises(IllegalAction):
+        h.apply(bad)
+    assert state() == before
+
+
+@pytest.mark.parametrize("line", [
+    ("fold",), ("raise:250", "fold"), FLOP + ("check",) * 6,
+    ("allin:20000", "call"), FLOP + ("allin:19750", "call"),
+])
+def test_terminal_snapshots(line):
+    h = new_hand()
+    for token in line:
+        h.apply(token)
+    assert h.over and h.actor is None
+    for seat in (0, 1):
+        snap = h.snapshot(seat)
+        assert snap.over and snap.hole_own == snap.legal == ()
+        assert not snap.bounds.can_fold and not snap.bounds.can_check
+        assert snap.bounds.agg_min_to is None and snap.bounds.call_add == 0
+        assert sum(snap.stacks) == 2 * STACK
+
+
+def test_call_and_rounding_history():
+    limp = new_hand().apply("call")
+    assert (limp.to, limp.add) == (100, 50)
+    h = new_hand()
+    for token in FLOP + ("bet:375",):
+        h.apply(token)
+    raised = h.apply("raise:938")
+    called = h.apply("call")
+    assert raised.to == called.to == 938
+    assert raised.tree_to == called.tree_to == 937.5
+    assert called.add == 563
+    assert called.pot_after == h.state.total_pot_amount == 2376
+    assert called.tree_pot_after == h.tree.pot == 2375
 
 
 @pytest.mark.parametrize("seed", range(5))
@@ -75,7 +147,9 @@ def test_random_play_conserves_chips(seed):
             tok = rng.choice(legal)
             if rng.random() < 0.15 and h.bounds().agg_min_to is not None:  # sometimes an off-menu size
                 b = h.bounds()
-                tok = f"{'raise' if h.street == 0 or h._facing() else 'bet'}:{rng.randint(b.agg_min_to, b.agg_max_to)}"
+                to = rng.randint(b.agg_min_to, b.agg_max_to)
+                kind = "raise" if h.street == 0 or h._facing() else "bet"
+                tok = f"allin:{to}" if to == b.agg_max_to else f"{kind}:{to}"
             h.apply(tok)
             steps += 1
             assert steps < 100

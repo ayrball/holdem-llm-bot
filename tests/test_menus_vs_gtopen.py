@@ -9,7 +9,7 @@ from pathlib import Path
 
 import pytest
 
-from engine.menus import V1G, TreeState
+from oracle.decision import replay
 
 ROOT = Path(__file__).resolve().parent.parent
 DUMP_DIRS = [ROOT / "data" / "precompute" / "srp200_lab" / "v1g", ROOT / "data" / "precompute" / "3bp200_lab" / "v1g"]
@@ -38,26 +38,10 @@ DUMPS = _dumps()
 @pytest.mark.skipif(not DUMPS, reason="no GTOpen dumps under data/precompute yet")
 @pytest.mark.parametrize("path,meta", DUMPS, ids=[p.name for p, _ in DUMPS])
 def test_tree_replica_matches_dump(path, meta):
-    rows = [json.loads(l) for l in gzip.open(path, "rt", encoding="utf-8")]
-    checked = 0
-    for row in rows:
-        st = TreeState.root(meta["pot"], meta["stack"])
-        for step in row["path"]:
-            if step["type"] == "card":
-                assert st.terminal == "street_end", (row["path"], st)
-                st = st.next_street()
-                continue
-            acts = st.legal(V1G)
-            st = st.apply(acts[step["index"]])
-        assert st.terminal is None
-        assert st.to_act == row["player"]
-        assert abs(st.pot - row["pot"]) < 1e-6 and all(abs(a - b) < 1e-6 for a, b in zip(st.put, row["put"]))
-        mine = [(a.kind, a.to) for a in st.legal(V1G)]
-        theirs = [(a["kind"], a["amount"]) for a in row["actions"]]
-        assert len(mine) == len(theirs), (row["path"], mine, theirs)
-        for (k1, t1), (k2, t2) in zip(mine, theirs):
-            assert k1 == k2, (row["path"], mine, theirs)
-            if k1 not in ("fold", "check"):
-                assert abs(t1 - t2) < 1e-6, (row["path"], mine, theirs)
-        checked += 1
-    assert checked == len(rows) > 0
+    flop = {meta["board"][i:i+2] for i in (0, 2, 4)}
+    with gzip.open(path, "rt", encoding="utf-8") as stream:
+        checked = 0
+        for line in stream:
+            replay(json.loads(line), meta["pot"], meta["stack"], flop)
+            checked += 1
+    assert checked == meta["dump_nodes"] > 0
