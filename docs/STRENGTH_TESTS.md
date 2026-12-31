@@ -150,6 +150,19 @@ The six exploit players are the app bot with one forced rule. They bet every tim
 
 **Why rules 2 and 3 changed on 31 December 2026, before any candidate played:** the first version had a pass rule on the probe alone. Test P3 failed (section 6). It showed that a bot can lose less to the probe when it folds more, because it leaves before its larger mistakes. So a good probe result is not evidence of safety. Claude and Codex both chose this replacement. Codex proposed an allowance of 10 BB/100. The document uses 25, because 500 blocks measure to about ±19 BB/100. With 10, an equal bot would usually fail.
 
+A rehearsal of 100 blocks measured the spread (app bot and rehearsal bot):
+
+| Player | App bot's result (95% limits) | Spread of the gain | Precision with 500 blocks | An equal bot passes with 25 | With 10 |
+|---|---|---|---|---|---|
+| `flop-half` | +56 (+21 to +91) | 162 | ±14 | 93% | 28% |
+| `flop-pot` | +115 (+76 to +155) | 179 | ±16 | 88% | 24% |
+| `turn-half` | +41 (+6 to +76) | 167 | ±15 | 92% | 27% |
+| `turn-pot` | +106 (+69 to +143) | 189 | ±17 | 84% | 22% |
+| `river-pot` | −22 (−41 to −2) | 90 | ±8 | 100% | 70% |
+| `river-2pot` | −63 (−86 to −40) | 105 | ±9 | 100% | 56% |
+
+The app bot loses to both river players. So it already calls too much on the river.
+
 **Final exam, both of these:**
 
 1. Take the average gain over the six styles inside each block, with equal weight. Its lower limit is above 0.

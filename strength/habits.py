@@ -43,10 +43,12 @@ from engine.hand import Hand, V1G
 from oracle.clean_data import flop_class, split_for
 from strength import core
 
-if str(core.PLAYERS) not in sys.path:
-    sys.path.append(str(core.PLAYERS))
-import cards  # noqa: E402  (the same module that the style processes load)
-import styles  # noqa: E402
+sys.path.append(str(core.PLAYERS))
+try:
+    import cards  # noqa: E402  (the same module that the style processes load)
+    import styles  # noqa: E402
+finally:
+    sys.path.remove(str(core.PLAYERS))     # its scripts.py would hide the project's scripts folder
 
 EXAM = ("Rock", "Caller", "Bluffer", "Trapper", "OddSizes", "Counter")
 DEVELOPMENT = ("cfr", "wiz", "wiz75", "shove", "pressure")

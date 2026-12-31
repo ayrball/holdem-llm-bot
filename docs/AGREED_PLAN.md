@@ -29,7 +29,7 @@ The Windows app in `dist` is older than these fixes. Build a new one when the ow
 
 ## Opponent rule (step 4)
 
-`price01` is the first candidate because it is simpler. Compare each candidate with the shipped bot on 50,000 identical deals against each of five development opponents, in both seats. The lower 95% limit of the improvement must be above 0 against each one. The weakness probe must not find it easier to beat than the shipped bot, with an allowance of 10%. Freeze the winner before it meets the unseen styles. Its average gain over those styles must have a lower 95% limit above 0, and no style may have a lower limit below −25 BB/100. The full rules are in [STRENGTH_TESTS.md](STRENGTH_TESTS.md). The portable export must match within 0.001 on 10,000 decisions.
+`price01` is the first candidate because it is simpler. Compare each candidate with the shipped bot on 50,000 identical deals against each of five development opponents, in both seats. The lower 95% limit of the improvement must be above 0 against each one. Against each of six exploit players, the lower limit of the improvement must be above −25 BB/100. The weakness probe must give no alarm. A probe result without an alarm proves nothing, because probe test P3 failed. Freeze the winner before it meets the unseen styles. Its average gain over those styles must have a lower 95% limit above 0, and no style may have a lower limit below −25 BB/100. The full rules are in [STRENGTH_TESTS.md](STRENGTH_TESTS.md). The portable export must match within 0.001 on 10,000 decisions.
 
 ## Library decision (step 6)
 
