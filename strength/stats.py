@@ -13,10 +13,11 @@ import numpy as np
 LEVEL = .95
 GROUP = 10            # blocks in a group for the second interval
 WIDER = 1.25          # warn when the group interval is wider than this
-ALLOWANCE = -25.0     # exam: lowest gain limit for one style
+ALLOWANCE = -25.0     # lowest gain limit for one exam style or one exploit player
 PROBE_MARGIN = 1.10
+ONE_SIDED = .90       # its lower end is the one-sided 95% limit
 USELESS = 10.0
-DEVELOPMENT_OPPONENTS, EXAM_STYLES = 5, 6
+DEVELOPMENT_OPPONENTS, EXPLOIT_PLAYERS, EXAM_STYLES = 5, 6, 6
 
 
 def _beta_part(a: float, b: float, x: float) -> float:
@@ -138,22 +139,38 @@ def _summary(gains: dict, rules: list) -> dict:
 
 
 def probe_rule(app_loss: dict, candidate_loss: dict) -> dict:
-    """Candidate loss minus 1.10 times app loss, in each matched block."""
+    """The alarm: candidate loss minus 1.10 times app loss, in each matched block.
+
+    It sounds when the one-sided 95% lower limit is above 0. No alarm proves nothing:
+    test P3 showed that a bot with one more weakness can lose less to the probe.
+    """
     keys = _same_blocks([app_loss, candidate_loss])
-    app = interval([app_loss[k] for k in keys])
-    extra = interval([candidate_loss[k]-PROBE_MARGIN*app_loss[k] for k in keys])
-    usable = app["low"] > 0
-    return dict(usable=usable, app_loss=app, extra_loss=extra, passed=extra["high"] < 0 if usable else None)
+    extra = interval([candidate_loss[k]-PROBE_MARGIN*app_loss[k] for k in keys], ONE_SIDED)
+    return dict(app_loss=interval([app_loss[k] for k in keys]), extra_loss=extra, alarm=extra["low"] > 0)
 
 
-def development(gains: dict, probe: dict | None = None) -> dict:
-    """gains: {opponent: {block: gain}}. probe: the result of probe_rule."""
+def _no_large_loss(gains: dict, wanted: int) -> bool | None:
+    if any(interval(t.values())["low"] <= ALLOWANCE for t in gains.values()):
+        return False
+    return True if len(gains) == wanted else None
+
+
+def exploit(gains: dict) -> dict:
+    """gains: {exploit player: {block: gain}}."""
+    return _summary(gains, [dict(rule="For each exploit player the lower limit of the gain is above -25 BB/100",
+                                 passed=_no_large_loss(gains, EXPLOIT_PLAYERS))])
+
+
+def development(gains: dict, probe: dict | None = None, direct: dict | None = None) -> dict:
+    """gains: {opponent: {block: gain}}. probe: result of probe_rule. direct: result of exploit."""
     complete = len(gains) == DEVELOPMENT_OPPONENTS
     lows = [interval(t.values())["low"] for t in gains.values()]
     first = False if any(x <= 0 for x in lows) else True if complete else None
     rules = [dict(rule="The lower limit of the gain is above 0 against each of the five opponents", passed=first),
-             dict(rule="The probe does not find the candidate easier to beat than the app bot (10% allowance)",
-                  passed=probe["passed"] if probe else None)]
+             dict(rule="For each of the six exploit players the lower limit of the gain is above -25 BB/100",
+                  passed=direct["passed"] if direct else None),
+             dict(rule="The probe gives no alarm (this alone proves nothing)",
+                  passed=not probe["alarm"] if probe else None)]
     return _summary(gains, rules)
 
 
@@ -161,11 +178,10 @@ def exam(gains: dict) -> dict:
     """gains: {style: {block: gain}}."""
     complete = len(gains) == EXAM_STYLES
     mean_low = interval(across(gains).values())["low"]
-    each = all(interval(t.values())["low"] > ALLOWANCE for t in gains.values())
     rules = [dict(rule="The lower limit of the average gain over the six styles is above 0",
                   passed=(mean_low > 0) if complete else None),
              dict(rule="For each style the lower limit of the gain is above -25 BB/100",
-                  passed=False if not each else True if complete else None)]
+                  passed=_no_large_loss(gains, EXAM_STYLES))]
     return _summary(gains, rules)
 
 

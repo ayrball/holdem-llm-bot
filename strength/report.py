@@ -15,6 +15,7 @@ from strength import core, records, runner, stats
 
 # The same names as in strength/opponents.py and bots.py, which are heavy to import.
 NEEDED = dict(development=("cfr", "wiz", "wiz75", "shove", "pressure"),
+              exploit=("flop-half", "flop-pot", "turn-half", "turn-pot", "river-pot", "river-2pot"),
               exam=("rock", "caller", "bluffer", "trapper", "oddsizes", "counter"))
 APP, CANDIDATES = "app", ("price01", "deep01")
 SHOWN = ("leg", "deal", "seat", "actions", "chips", "sources")
@@ -128,7 +129,7 @@ def _values(plan, rows, opponent, arm) -> dict:
 
 
 def _not_judged(plan, test, base, candidate, folder, checked=True) -> list[str]:
-    split = "validation" if test == "development" else "test"
+    split = "test" if test == "exam" else "validation"
     arms = plan["arms"]
     checks = [(plan["registry"] is None, "it used a rehearsal registry"),
               (plan["repeat_of"] is None, "it is a repeat of another run"),
@@ -180,33 +181,52 @@ def _markdown(out: dict) -> str:
     return "\n".join(lines)+"\n"
 
 
+def kind(plan) -> str:
+    """The test that this plan belongs to, from its opponents."""
+    names = set(plan["opponents"].values())
+    return next((t for t, needed in NEEDED.items() if names & set(needed)), "development")
+
+
+def _exploit(run, base: str, candidate: str, check_files: bool) -> dict:
+    """The exploit test of the same two bots, judged again from its hands."""
+    plan, rows = load(run, check_files)
+    label = {name: arm for arm, name in plan["arms"].items()}
+    _need(base in label and candidate in label, "The exploit run has other bots")
+    why = _not_judged(plan, "exploit", label[base], label[candidate], Path(run).resolve(), check_files)
+    _need(not why, f"The exploit run cannot be judged: {'; '.join(why)}")
+    return stats.exploit({o: stats.paired(_values(plan, rows, o, label[base]), _values(plan, rows, o, label[candidate]))
+                          for o in plan["opponents"]})
+
+
 def report(run, test: str | None = None, base: str | None = None, candidate: str | None = None,
-           probe_run=None, check_files: bool = True) -> dict:
+           probe_run=None, exploit_run=None, check_files: bool = True) -> dict:
     """Check the run, then save report.json and report.md in it and print the text.
 
     base and candidate are arm labels. By default they are the first and second arm.
-    probe_run is the folder of the probe matches between the same two bots, for the 10% rule.
+    probe_run and exploit_run are folders of runs with the same two bots. A development pass needs both.
     """
     plan, rows = load(run, check_files)
     arms = list(plan["arms"])
-    test = test or ("development" if plan["split"] == "validation" else "exam")
+    test = test or kind(plan)
     base = base or arms[0]
     candidate = candidate or next((a for a in arms if a != base), None)
-    _need(test in ("development", "exam") and base in arms and (candidate is None or candidate in arms),
+    _need(test in NEEDED and base in arms and (candidate is None or candidate in arms),
           "Unknown test or arm")
     mine = {o: _values(plan, rows, o, base) for o in plan["opponents"]}
     out = dict(name=plan["name"], run_key=plan["run_key"], test=test, blocks=plan["blocks"], count=plan["count"],
                base=base, candidate=candidate, rules=[], passed=None,
                not_judged=_not_judged(plan, test, base, candidate, Path(run).resolve(), check_files),
                average=None, warnings=[] if check_files else ["Project files were not checked"])
-    gains, news, probe = {}, {}, None
+    gains, news, probe, direct = {}, {}, None, None
     if probe_run and candidate:
         from strength import weakness
         probe = out["probe"] = weakness.rule(probe_run, plan["arms"][base], plan["arms"][candidate])
+    if exploit_run and candidate:
+        direct = out["exploit"] = _exploit(exploit_run, plan["arms"][base], plan["arms"][candidate], check_files)
     if candidate:
         news = {o: _values(plan, rows, o, candidate) for o in plan["opponents"]}
         gains = {o: stats.paired(mine[o], news[o]) for o in plan["opponents"]}
-        result = stats.development(gains, probe) if test == "development" else stats.exam(gains)
+        result = stats.development(gains, probe, direct) if test == "development" else getattr(stats, test)(gains)
         order = list(result["opponents"])
         out.update(rules=result["rules"], average=result["average"],
                    passed=None if out["not_judged"] else result["passed"])
@@ -253,13 +273,14 @@ def compare_arms(run, one: str, two: str) -> int:
 def main(argv=None):
     p = argparse.ArgumentParser(prog="python -m strength.report", description="Check a run and report it")
     p.add_argument("run")
-    p.add_argument("--test", choices=("development", "exam"))
+    p.add_argument("--test", choices=tuple(NEEDED))
     p.add_argument("--base")
     p.add_argument("--candidate")
-    p.add_argument("--probe", help="run of probe matches with the same two bots, for the 10% rule".replace("%", "%%"))
+    p.add_argument("--probe", help="run of probe matches with the same two bots")
+    p.add_argument("--exploit", help="run against the exploit players with the same two bots")
     p.add_argument("--no-file-check", action="store_true", help="do not hash the project files again")
     a = p.parse_args(argv)
-    report(a.run, a.test, a.base, a.candidate, a.probe, check_files=not a.no_file_check)
+    report(a.run, a.test, a.base, a.candidate, a.probe, a.exploit, check_files=not a.no_file_check)
 
 
 if __name__ == "__main__":

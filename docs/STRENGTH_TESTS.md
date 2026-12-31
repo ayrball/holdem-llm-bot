@@ -134,10 +134,21 @@ All five have met Riverlab bots before. They can never count as unseen. The same
 
 All limits below are the ends of a 95% interval over blocks. All sizes and allowances are fixed before the first candidate hand.
 
-**Development match, both of these:**
+**Development match, all three of these:**
 
 1. Against each of the five opponents, the lower limit of the gain is above 0.
-2. The probe does not find the candidate easier to beat than the app bot, with an allowance of 10%. For each matched block, calculate the candidate's loss minus 1.10 times the app bot's loss. The upper limit of this value must be below 0. The rule needs an app bot loss with a lower limit above 0. If the probe cannot beat the app bot, the match has no result: it is not a pass. **This rule is new.**
+2. Against each of six **exploit players**, the lower limit of the gain is above −25 BB/100. This is a separate run of 500 blocks for each player and arm. The allowance is the same as in the final exam.
+3. The probe gives **no alarm**. For each matched block, calculate the candidate's loss minus 1.10 times the app bot's loss. The alarm sounds when the one-sided 95% lower limit is above 0, and then the candidate fails. No alarm proves nothing.
+
+The six exploit players are the app bot with one forced rule. They bet every time on their street when nobody has bet.
+
+| Player | Attacks | Forced bet |
+|---|---|---|
+| `flop-half`, `flop-pot` | Folds too much on the flop | Half pot, pot, with every hand |
+| `turn-half`, `turn-pot` | Folds too much on the turn | Half pot, pot, with every hand |
+| `river-pot`, `river-2pot` | Calls too much on the river | 1 pot, 2 pots, with three of a kind or better |
+
+**Why rules 2 and 3 changed on 31 December 2026, before any candidate played:** the first version had a pass rule on the probe alone. Test P3 failed (section 6). It showed that a bot can lose less to the probe when it folds more, because it leaves before its larger mistakes. So a good probe result is not evidence of safety. Claude and Codex both chose this replacement. Codex proposed an allowance of 10 BB/100. The document uses 25, because 500 blocks measure to about ±19 BB/100. With 10, an equal bot would usually fail.
 
 **Final exam, both of these:**
 
@@ -208,6 +219,22 @@ Every report lists the worst opponent first. It also shows the bot's own result,
 
 The P3 pilot is too small to show a gain. Its spread is 4,539 chips for each position, because all-in hands win or lose about 20,000 chips. The probe's own calculated gain in the same positions is 139 on average, and never below 0. The needed size uses that gain and the measured spread. If the main run does not pass, P3 fails.
 
+**Results of the main runs**
+
+| Test | Normal bot loses | Planted bot loses | Gain (95% limits), BB/100 | Result |
+|---|---|---|---|---|
+| P3 | 2,115 | 2,023 | −92 (−146 to −37) | **Failed** |
+| P4 | 2,463 | 4,554 | +2,091 (+1,696 to +2,486) | Passed |
+
+**P3 failed, and no other test counts in its place.** The cause was checked on 3,000 new positions:
+
+1. *The calculation is right.* When both players check to the end after the first choice, the real result differs from the calculated value by 25 (±320) chips for the normal bot and 24 (±312) for the planted bot.
+2. *The planted leak hides larger mistakes.* After the same first bet, the normal bot loses 340 (±220) chips more than the planted bot. It stays in the hand and makes larger mistakes against turn and river bets above 2 pots. The planted bot has left the hand. The probe looks only one move ahead, so it does not plan for that later profit.
+
+A simple script that bets half pot on every flop does find this leak: +342 (+316 to +367). That is why simple exploit players are now in the pass rules.
+
+**What the project may say:** the probe cannot compare how safe two bots are. It is an alarm only. Steps 3 and 4 make no general claim about how easy a bot is to beat.
+
 A simple script that knows the leak plays the same positions. Its result is in the report, but it is not a pass rule.
 
 **Why the P3 leak stops at the pot (changed on 31 December 2026, before the main run; Codex agreed):** CFR-NLHE has no trained answer to a very large all-in on the flop. It folds or calls at random, 50% each, with every hand. The first P3 bot folded to every flop bet. This removed that larger weakness, so the probe won less from it: -1,363 BB/100 on 60 rehearsal positions (-2,627 to -99). Now the planted bot folds only to a bet or raise of at most pot size. A pot-sized raise has its normal poker meaning: the player first calls, and then raises by the size of the pot. So the bot folds when the amount to call is not more than all other chips in the pot. For larger bets it plays as normal. On the same 60 positions the calculated gain was never below 0, and it was above 0 on 31. So P3 proves nothing about folds to bets above the pot. If this version fails, P3 fails. No other leak may replace it.
@@ -217,10 +244,10 @@ The leaks are in CFR-NLHE and not in the app bot. The app bot has large leaks of
 ## 7. Step 3 is done when
 
 1. All six styles pass their habit check, and their hash is in this file.
-2. **App bot against itself:** two arms with the same bot give 0 different hands in 20 blocks against each of the five development opponents and two simple rehearsal scripts.
+2. **App bot against itself:** two arms with the same bot give 0 different hands in 20 blocks against each of the five development opponents, the six exploit players and two simple rehearsal scripts.
 3. **Repeat:** the same blocks in another order, with 1 and 6 processes, and with other work on the computer, give identical moves.
 4. **Planted fault in the test itself:** the report tool rejects a missing block, a changed file, a repeated seed and a wrong payoff.
-5. The probe passes P1 to P4, and its 10% rule has a fixed number of hands. That number comes from the spread of the paired difference between the app bot and a rehearsal bot. It must give a 90% chance to pass when both bots lose the same amount. The report shows the total computer time, with all three `deep01` memories. Claude and Codex review that cost before step 4.
+5. The probe passes P1, P2 and P4, and the P3 failure and its cause are in this file. The probe alarm has a fixed number of blocks. That number comes from the spread of the paired difference between the app bot and a rehearsal bot. It must give a 90% chance of an alarm when a bot loses 1.5 times as much as the app bot. The report shows the total computer time, with all three `deep01` memories. Claude and Codex review that cost before step 4.
 6. The app-bot proof and the CFR-NLHE proof pass.
 7. Claude and Codex both accept the evidence. `price01` and `deep01` play for the first time in step 4.
 

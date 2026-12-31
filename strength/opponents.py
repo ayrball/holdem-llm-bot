@@ -1,4 +1,4 @@
-"""The five development opponents, the two rehearsal scripts and the six exam styles."""
+"""The five development opponents, the six exploit players, the two rehearsal scripts and the six exam styles."""
 from __future__ import annotations
 
 from functools import lru_cache
@@ -12,6 +12,7 @@ from strength import core
 DEVELOPMENT = ("cfr", "wiz", "wiz75", "shove", "pressure")
 EXAM = ("rock", "caller", "bluffer", "trapper", "oddsizes", "counter")
 REHEARSAL = ("folder", "minbettor")
+EXPLOIT = ("flop-half", "flop-pot", "turn-half", "turn-pot", "river-pot", "river-2pot")
 STYLES = dict(rock="Rock", caller="Caller", bluffer="Bluffer", trapper="Trapper",
               oddsizes="OddSizes", counter="Counter")
 HOSTED = dict(shove=("scripts", "Shove"), pressure=("scripts", "Pressure"),
@@ -155,6 +156,9 @@ def make(name: str) -> core.Player:
         return WizRival()
     if name == "wiz75":
         return WizRival("wiz75", WIZ75)
+    if name in EXPLOIT:
+        from strength.exploit import Exploit
+        return Exploit(name)
     if name not in HOSTED:
         raise ValueError(f"Unknown opponent {name!r}")
     player = core.Hosted(*HOSTED[name])

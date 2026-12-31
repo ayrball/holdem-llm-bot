@@ -63,7 +63,7 @@ def frozen_files(extra=()) -> dict:
     # Every project module that a match and its report import, and the data that choose the deals.
     from strength import bots, core, habits, opponents, report, runner  # noqa: F401
     loaded = [Path(m.__file__).resolve() for m in list(sys.modules.values()) if getattr(m, "__file__", None)]
-    loaded = [p for p in loaded if p.is_relative_to(ROOT) and p.suffix == ".py"
+    loaded = [p for p in loaded if p.is_relative_to(ROOT) and p.suffix == ".py" and p.is_file()
               and not {".venv", "tests", "data"} & set(p.relative_to(ROOT).parts)]
     paths = [*loaded, ROOT/"data/candidates/limp01/boards.json", *(ROOT/"strength").rglob("*.py"), *(ROOT/"strength").rglob("*.cjs"),
              core.PLAYERS/"styles.sha256", ROOT/"docs/STRENGTH_TESTS.md",

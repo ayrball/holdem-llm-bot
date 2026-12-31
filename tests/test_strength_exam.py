@@ -44,7 +44,8 @@ def test_candidate_plans_are_checked_before_play(tmp_path, monkeypatch):
         given = dict(arms=["app", "price01"], opponents=FIVE, split="validation", blocks=500) | change
         with pytest.raises(ValueError):
             go(tmp_path, given.pop("arms"), given.pop("opponents"), **given)
-    old = dict(name="first", arms=dict(app="app", price01="price01"), registry=None, repeat_of=None)
+    old = dict(name="first", arms=dict(app="app", price01="price01"), registry=None, repeat_of=None,
+               opponents={n: n for n in FIVE})
     runner.write_json(tmp_path/"first/plan.json", dict(plan=old))
     with pytest.raises(ValueError, match="no second try"):
         go(tmp_path, ["app", "price01"], FIVE, split="validation")
@@ -116,3 +117,15 @@ def test_training_code_cannot_see_the_exam():
     bad = [f"{p.name}:{i}: {line.strip()}" for p in files
            for i, line in enumerate(p.read_text(encoding="utf-8").splitlines(), 1) if word.search(line)]
     assert not bad, bad
+
+
+def test_a_candidate_may_play_each_kind_of_test_once(tmp_path, monkeypatch):
+    from strength import report
+    monkeypatch.setattr(runner, "OUT", tmp_path)
+    plan = dict(name="now", split="validation", blocks=500, count=100, registry=None, repeat_of=None,
+                arms=dict(app="app", price01="price01"), opponents={n: n for n in report.NEEDED["exploit"]})
+    old = dict(plan, name="old", opponents={n: n for n in FIVE})
+    runner.write_json(tmp_path/"old/plan.json", dict(plan=old))
+    runner.check_plan(plan, tmp_path)                       # another kind of test
+    with pytest.raises(ValueError, match="no second try"):
+        runner.check_plan(dict(old, name="now"), tmp_path)

@@ -15,7 +15,8 @@ The rules are in [docs/STRENGTH_TESTS.md](../docs/STRENGTH_TESTS.md). When code 
 | `players/` | Scripts and exam styles. Each runs in its own process, with the standard library only |
 | `habits.py` | Habit check and difference check of the exam styles |
 | `probe.py`, `leaks.py` | The weakness probe and bots with a planted leak |
-| `weakness.py` | Matches against the probe, and the number of blocks for the 10% rule |
+| `weakness.py` | Matches against the probe, for the alarm |
+| `exploit.py` | Six players that attack one known weakness each |
 | `exam.py` | The lock on the final exam: entry, public random number, seed |
 | `values.py` | A second, separate calculation of the probe's values |
 

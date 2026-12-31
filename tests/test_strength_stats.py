@@ -40,16 +40,18 @@ def table(mean, spread=10, blocks=50, seed=1):
 
 def test_development_rules():
     good = {f"o{i}": table(20, seed=i) for i in range(5)}
-    probe = stats.probe_rule(table(100), table(100, seed=2))
-    assert probe["usable"] and probe["passed"]
-    assert stats.development(good, probe)["passed"] is True
-    assert stats.development(good)["passed"] is None          # no probe: never a pass
-    assert stats.development({**good, "o4": table(-1, seed=4)}, probe)["passed"] is False
-    worse = stats.probe_rule(table(100), table(130, seed=2))
-    assert stats.development(good, worse)["passed"] is False
-    unused = stats.probe_rule(table(0), table(0, seed=2))
-    assert unused["passed"] is None and stats.development(good, unused)["passed"] is None
-    assert list(stats.development({**good, "o3": table(5)}, probe)["opponents"])[0] == "o3"  # worst first
+    six = {f"x{i}": table(0, seed=i) for i in range(6)}
+    probe, direct = stats.probe_rule(table(100), table(100, seed=2)), stats.exploit(six)
+    assert not probe["alarm"] and direct["passed"] is True
+    assert stats.development(good, probe, direct)["passed"] is True
+    assert stats.development(good, probe)["passed"] is None        # a missing part is never a pass
+    assert stats.development(good, None, direct)["passed"] is None
+    assert stats.development({**good, "o4": table(-1, seed=4)}, probe, direct)["passed"] is False
+    alarm = stats.probe_rule(table(100), table(130, seed=2))
+    assert alarm["alarm"] and stats.development(good, alarm, direct)["passed"] is False
+    assert stats.exploit({**six, "x3": table(-40)})["passed"] is False
+    assert stats.exploit({k: six[k] for k in list(six)[:5]})["passed"] is None
+    assert list(stats.development({**good, "o3": table(5)}, probe, direct)["opponents"])[0] == "o3"  # worst first
 
 
 def test_exam_rules():

@@ -206,3 +206,37 @@ class Wiz(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def test_exploit_players_force_only_their_bet():
+    from strength import bots, exploit, opponents
+    from strength.core import STACK
+    from engine.deal import make_deal
+    from engine.hand import Hand, V1G
+    app = bots.make("app")
+    try:
+        forced = {}
+        for name in opponents.EXPLOIT:
+            street, size, only_strong = exploit.PLAYERS[name]
+            player = opponents.make(name)
+            for index in range(150):
+                game = Hand(make_deal(91, index), STACK, V1G, action_key="exploit")
+                while not game.over:
+                    s = game.snapshot(game.actor)
+                    token, label = player.act(s, .4)
+                    if label == "forced bet":
+                        total = int(token.split(":")[1])
+                        assert s.street == street and not s.bounds.call_add
+                        assert total == min(max(round(size*s.pot), s.bounds.agg_min_to), s.bounds.agg_max_to)
+                        assert not only_strong or exploit.strong(s.hole_own, s.board)
+                        forced[name] = forced.get(name, 0)+1
+                    else:
+                        assert (token, label) == app.act(s, .4)
+                    passive = "check" if s.bounds.can_check else "call"
+                    game.apply(token if label == "forced bet" else passive)
+            player.close()
+        assert set(forced) == set(opponents.EXPLOIT)
+    finally:
+        app.close()
+    assert not exploit.strong(("2c", "3d"), ("Ah", "As", "Ad", "Kc", "Qc"))      # only the board has trips
+    assert exploit.strong(("Ac", "3d"), ("Ah", "As", "7d", "Kc", "Qc"))

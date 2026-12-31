@@ -13,9 +13,10 @@ import math
 
 from strength import report, runner, stats
 
-BLOCKS = None        # the fixed number of blocks for the 10% rule. Set from the pilot before step 4.
+BLOCKS = None        # the fixed number of blocks for the alarm. Set from the pilot before step 4.
 SPLIT = "validation"
-POWER = 1.2816       # 90% chance to pass
+POWER = 1.2816       # 90% chance
+WORSE = 1.5          # the alarm must find a bot that loses 1.5 times as much as the app bot
 REGISTRY = "strength.weakness"
 _bot = None          # the bot of this process. The probe asks it what it would do with every hand.
 
@@ -69,7 +70,7 @@ def losses(run) -> tuple[dict, dict]:
 
 
 def rule(run, base: str, candidate: str) -> dict:
-    """The 10% rule for step 4. It accepts only a full run with the fixed number of blocks.
+    """The probe alarm for step 4. It accepts only a full run with the fixed number of blocks.
 
     base and candidate are names of bots, not labels.
     """
@@ -78,18 +79,18 @@ def rule(run, base: str, candidate: str) -> dict:
     if base not in label or candidate not in label:
         raise report.Rejected("The probe run has other bots")
     if BLOCKS is None or plan["blocks"] != BLOCKS or plan["count"] != 100 or plan["repeat_of"]:
-        raise report.Rejected(f"The 10% rule needs one new run of {BLOCKS} blocks of 100 deals")
+        raise report.Rejected(f"The alarm needs one new run of {BLOCKS} blocks of 100 deals")
     if base != "app":
         raise report.Rejected("The base arm is not the app bot")
     return stats.probe_rule(table[label[base]], table[label[candidate]])
 
 
 def size(run, base="app", other="rehearsal") -> dict:
-    """Blocks for a 90% chance to pass when both bots lose the same amount.
+    """Blocks for a 90% chance of an alarm when the other bot loses 1.5 times as much.
 
-    Then the extra loss (other - 1.10*base) is -0.10*loss on average, and its upper limit
-    must be below 0. The spread comes from the measured paired difference. The careful number
-    uses the low limit of the loss and the high limit of the spread.
+    Then the extra loss (other - 1.10*base) is 0.40*loss on average, and its one-sided 95%
+    lower limit must be above 0. The spread comes from the measured paired difference. The
+    careful number uses the low limit of the loss and the high limit of the spread.
     """
     _, table = losses(run)
     keys = sorted(table[base])
@@ -100,13 +101,15 @@ def size(run, base="app", other="rehearsal") -> dict:
     def blocks(loss, sd):
         if loss <= 0:
             return None
-        need = 2
-        for _ in range(100):
-            again = max(2, math.ceil(((stats.t_critical(need-1)+POWER)*sd/((stats.PROBE_MARGIN-1)*loss))**2))
-            if again == need:
-                break
-            need = again
-        return need
+        gap = (WORSE-stats.PROBE_MARGIN)*loss
+        enough = lambda k: (stats.t_critical(k-1, stats.ONE_SIDED)+POWER)*sd <= gap*math.sqrt(k)
+        low, high = 1, 2
+        while not enough(high):
+            low, high = high, 2*high
+        while high-low > 1:
+            middle = (low+high)//2
+            low, high = (low, middle) if enough(middle) else (middle, high)
+        return high
 
     # 95% high limit of a spread from n normal values (Wilson-Hilferty form of chi-square).
     low = (n-1)*(1-2/(9*(n-1))-1.6449*math.sqrt(2/(9*(n-1))))**3

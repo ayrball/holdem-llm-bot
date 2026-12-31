@@ -20,9 +20,10 @@ def test_size_from_known_numbers(monkeypatch):
     out = weakness.size("x")
     sd = 50*math.sqrt(40/39)
     assert out["app_loss"]["mean"] == 500 and out["extra"]["sd"] == pytest.approx(sd)
-    n = out["needed"]                     # the loss is 500, so the true extra loss is -50
-    enough = lambda n: (stats.t_critical(n-1)+1.2816)*sd/math.sqrt(n) <= 50
-    assert enough(n) and not enough(n-1) and out["needed_careful"] > n
+    # The loss is 500. A bot that loses 750 has an extra loss of 750 - 550 = 200.
+    enough = lambda n: (stats.t_critical(n-1, .90)+1.2816)*sd/math.sqrt(n) <= 200
+    n = out["needed"]
+    assert enough(n) and not enough(n-1) and out["needed_careful"] >= n
 
 
 def test_rule_needs_the_fixed_run(monkeypatch):
@@ -30,7 +31,7 @@ def test_rule_needs_the_fixed_run(monkeypatch):
     with pytest.raises(report.Rejected):
         weakness.rule("x", "app", "rehearsal")
     monkeypatch.setattr(weakness, "BLOCKS", 40)
-    assert weakness.rule("x", "app", "rehearsal")["passed"] is True
+    assert weakness.rule("x", "app", "rehearsal")["alarm"] is False
     with pytest.raises(report.Rejected):
         weakness.rule("x", "rehearsal", "app")
 

@@ -322,13 +322,14 @@ def check_plan(plan: dict, out: Path) -> None:
     if plan["registry"] is None:
         base = next((label for label, name in plan["arms"].items() if name == report.APP), None)
         for label in candidates:
-            why = report._not_judged(plan, "development", base, label, out/plan["name"]) if base else ["there is no app bot"]
+            why = report._not_judged(plan, report.kind(plan), base, label, out/plan["name"]) if base else ["there is no app bot"]
             if why:
                 raise ValueError(f"This candidate run could not be judged: {'; '.join(why)}")
     for path in out.glob("*/plan.json"):
         other = read_json(path)["plan"]
         again = set(candidates.values()) & set(other["arms"].values())
-        if other["name"] != plan["name"] and other["registry"] == plan["registry"] and not other["repeat_of"] and again:
+        same = other["registry"] == plan["registry"] and report.kind(other) == report.kind(plan)
+        if other["name"] != plan["name"] and same and not other["repeat_of"] and again:
             raise ValueError(f"{', '.join(again)} already had this test in {other['name']!r}. "
                              "The same candidate gets no second try")
 
