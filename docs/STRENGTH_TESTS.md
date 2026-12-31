@@ -140,7 +140,7 @@ All limits below are the ends of a 95% interval over blocks. All sizes and allow
 2. Against each of six **exploit players**, the lower limit of the gain is above −25 BB/100. This is a separate run of 500 blocks for each player and arm. The allowance is the same as in the final exam.
 3. The probe gives **no alarm**. For each matched block, calculate the candidate's loss minus 1.10 times the app bot's loss. The alarm sounds when the one-sided 95% lower limit is above 0, and then the candidate fails. No alarm proves nothing.
 
-The six exploit players are the app bot with one forced rule. They bet every time on their street when nobody has bet.
+The six exploit players are the app bot with one forced rule. They bet on their street when nobody has bet. The flop and turn players do this with every hand. The river players do it only with three of a kind or better, and only when their hand is a better kind than the board alone.
 
 | Player | Attacks | Forced bet |
 |---|---|---|
@@ -148,7 +148,7 @@ The six exploit players are the app bot with one forced rule. They bet every tim
 | `turn-half`, `turn-pot` | Folds too much on the turn | Half pot, pot, with every hand |
 | `river-pot`, `river-2pot` | Calls too much on the river | 1 pot, 2 pots, with three of a kind or better |
 
-**Why rules 2 and 3 changed on 31 December 2026, before any candidate played:** the first version had a pass rule on the probe alone. Test P3 failed (section 6). It showed that a bot can lose less to the probe when it folds more, because it leaves before its larger mistakes. So a good probe result is not evidence of safety. Claude and Codex both chose this replacement. Codex proposed an allowance of 10 BB/100. The document uses 25, because 500 blocks measure to about ±19 BB/100. With 10, an equal bot would usually fail.
+**Why rules 2 and 3 changed on 31 December 2026, before any candidate played:** the first version had a pass rule on the probe alone. Test P3 failed (section 6). It showed that a bot can lose less to the probe when it folds more, because it leaves before its larger mistakes. So a good probe result is not evidence of safety. Claude and Codex both chose this replacement. Codex proposed an allowance of 10 BB/100. The document uses 25, because 500 blocks measure to ±8 to ±17 BB/100 in the rehearsal below. The plan uses ±19, for candidates that differ more from the app bot. With 10, an equal bot would usually fail.
 
 A rehearsal of 100 blocks measured the spread (app bot and rehearsal bot):
 
@@ -158,10 +158,12 @@ A rehearsal of 100 blocks measured the spread (app bot and rehearsal bot):
 | `flop-pot` | +115 (+76 to +155) | 179 | ±16 | 88% | 24% |
 | `turn-half` | +41 (+6 to +76) | 167 | ±15 | 92% | 27% |
 | `turn-pot` | +106 (+69 to +143) | 189 | ±17 | 84% | 22% |
-| `river-pot` | −22 (−41 to −2) | 90 | ±8 | 100% | 70% |
-| `river-2pot` | −63 (−86 to −40) | 105 | ±9 | 100% | 56% |
+| `river-pot` | −22 (−41 to −2) | 90 | ±8 | >99% | 70% |
+| `river-2pot` | −63 (−86 to −40) | 105 | ±9 | >99% | 56% |
 
-The app bot loses to both river players. So it already calls too much on the river.
+These chances are for one player. It is harder to pass all six: about 60% for an equal bot if the results are independent. A bot that is 20 BB/100 better passes almost always.
+
+The app bot loses to both river players. This suggests that it calls too much on the river, but it does not prove the cause.
 
 **Final exam, both of these:**
 
@@ -203,7 +205,7 @@ Every report lists the worst opponent first. It also shows the bot's own result,
 
 **Cost:** one question about all hands takes 0.3 to 2.0 seconds now, measured on saved positions. A decision needs about four questions. Stored hand comparisons and grouped network calls must bring the average decision under 1.5 seconds. If not, stop and change the design before the long run.
 
-### Proof that the probe works
+### Probe validation and limits
 
 | Test | Pass rule |
 |---|---|
@@ -211,7 +213,7 @@ Every report lists the worst opponent first. It also shows the bot's own result,
 | P2. 200 flop, 200 turn and 200 river positions, with ties, raises and all-ins | Separate code calculates the hand chances and the value of each choice. Both agree within 0.000001 of the pot |
 | P3. Folds too much: CFR-NLHE that always folds to a flop bet of at most the pot | See below |
 | P4. Calls too much: CFR-NLHE that never folds on the river | See below |
-| P5. The same two leaks at 25% strength | Report only. This shows how small a leak it can find |
+| P5. The same two leaks at 25% strength | Report only. It shows if the probe finds these two leaks at a lower strength |
 
 **P1:** the pot is 1. The bot has the best hand half of the time and a hopeless hand half of the time. The probe always holds a hand between them. The bot can bet 1.
 
@@ -241,7 +243,7 @@ The P3 pilot is too small to show a gain. Its spread is 4,539 chips for each pos
 
 **P3 failed, and no other test counts in its place.** The cause was checked on 3,000 new positions:
 
-1. *The calculation is right.* When both players check to the end after the first choice, the real result differs from the calculated value by 25 (±320) chips for the normal bot and 24 (±312) for the planted bot.
+1. *The checks found no error in the calculation.* When both players check to the end after the first choice, the real result differs from the calculated value by 25 (±320) chips for the normal bot and 24 (±312) for the planted bot. These limits are wide, but the second calculator (P2) also agrees.
 2. *The planted leak hides larger mistakes.* After the same first bet, the normal bot loses 340 (±220) chips more than the planted bot. It stays in the hand and makes larger mistakes against turn and river bets above 2 pots. The planted bot has left the hand. The probe looks only one move ahead, so it does not plan for that later profit.
 
 A simple script that bets half pot on every flop does find this leak: +342 (+316 to +367). That is why simple exploit players are now in the pass rules.
@@ -265,6 +267,42 @@ The leaks are in CFR-NLHE and not in the app bot. The app bot has large leaks of
 7. Claude and Codex both accept the evidence. `price01` and `deep01` play for the first time in step 4.
 
 **The app bot and the candidates never meet the exam styles in step 3.** The habit check runs the styles through the same runner with CFR-NLHE as the player. So the runner is tested, and no exam score exists before the exam.
+
+### Evidence, 31 December 2026
+
+| # | Check | Result |
+|---|---|---|
+| 1 | Exam styles | Pass. Version `a47a6ba24e5b9f6b`. The code refuses an exam without an open entry |
+| 2 | App bot against its copy, 13 opponents, 20 blocks each (104,000 hands) | Pass. 0 different hands |
+| 3 | The same blocks shuffled with 6 processes under load, and reversed with 1 process | Pass. 0 different hands in both |
+| 4 | Faults planted in the report tool: missing block, changed file, repeated deal, wrong payoff | Pass. All rejected |
+| 5 | P1 | Pass. 0.25 and 0.50 |
+| 5 | P2, 600 positions | Pass. 0 missed best choices, largest gap 0.0000000000002 of the pot |
+| 5 | P3, right moves on 500 positions (102 with different best choices) | Pass. 1,000 of 1,000 |
+| 5 | P3, right result on 20,000 positions | **Fail.** −92 (−146 to −37). See section 6 |
+| 5 | P4, right moves on 500 positions (190 with different best choices) | Pass. 1,000 of 1,000 |
+| 5 | P4, right result on 2,000 positions | Pass. +2,091 (+1,696 to +2,486) |
+| 5 | P5, leaks at 25% strength (report only) | River calls: +407 (+221 to +593). Flop folds: −48 (−172 to +76), not found |
+| 6 | App-bot proof: 5,000 saved decisions, 5 fields | Pass. 0 differences |
+| 6 | CFR-NLHE proof: 5,000 positions, 60,500 comparisons | Pass. 0 differences |
+
+**Probe alarm: 200 blocks for each bot.** The pilot used 30 blocks. The app bot loses 352 BB/100 to the probe (263 to 442). The rehearsal bot loses 895 (736 to 1,055), and it sets off the alarm. A 90% chance to find a bot that loses 1.5 times as much needs 59 blocks at the measured spread, or 172 with careful limits.
+
+**Computer time for step 4, estimated from these runs with 5 or 6 processes at the app bot's speed:**
+
+| Match | Time for each bot |
+|---|---|
+| Five development opponents, 500 blocks each | 20 minutes |
+| Six exploit players, 500 blocks each | 20 minutes |
+| Probe, 200 blocks | 1.6 hours |
+
+The probe needs about 8 hours for the app bot, `price01` and three `deep01` memories. The first two rows need about 2 hours for three bots. A slower candidate needs more time. `deep01` has not been timed, because no candidate may load in step 3.
+
+**Decision, 31 December 2026:** Claude and Codex both accept step 3. P3 stays failed. Before the first candidate hand:
+
+1. Freeze the rules, sizes, allowances and opponent versions.
+2. Compare each candidate's answers for all hands with its normal answers on 10,000 decisions. The allowed difference is 0.000001.
+3. Time each candidate, and correct the estimate above.
 
 ## 8. Build order
 

@@ -13,7 +13,7 @@ import math
 
 from strength import report, runner, stats
 
-BLOCKS = None        # the fixed number of blocks for the alarm. Set from the pilot before step 4.
+BLOCKS = 200         # the fixed number of blocks for the alarm, from the pilot of 31 December 2026
 SPLIT = "validation"
 POWER = 1.2816       # 90% chance
 WORSE = 1.5          # the alarm must find a bot that loses 1.5 times as much as the app bot

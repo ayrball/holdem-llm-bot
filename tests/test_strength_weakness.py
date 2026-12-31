@@ -28,7 +28,7 @@ def test_size_from_known_numbers(monkeypatch):
 
 def test_rule_needs_the_fixed_run(monkeypatch):
     fake(monkeypatch, [400., 600.]*20, [100., 200.]*20, count=100)
-    with pytest.raises(report.Rejected):
+    with pytest.raises(report.Rejected, match="200 blocks"):
         weakness.rule("x", "app", "rehearsal")
     monkeypatch.setattr(weakness, "BLOCKS", 40)
     assert weakness.rule("x", "app", "rehearsal")["alarm"] is False
