@@ -1,8 +1,7 @@
 """Bundle the project files the Colab notebook needs into dist/holdem_colab.zip.
 
 Upload the zip to Google Drive (default: MyDrive/holdem-llm-bot/holdem_colab.zip).
-GTOpen is NOT included: the notebook clones it from GitHub, because the repository has no licence file
-and must not be redistributed.
+GTOpen is not included: the notebook fetches the pinned version from GitHub.
 """
 from __future__ import annotations
 
@@ -11,6 +10,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 INCLUDE = [
+    "agent/*.py",
+    "agent/*.json",
     "engine/*.py",
     "oracle/*.py",
     "oracle/preflop/*.json",

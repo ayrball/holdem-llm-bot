@@ -209,7 +209,7 @@ class Hand:
 
     def snapshot(self, seat: int) -> Snapshot:
         st = self.state
-        hole = tuple(repr(c).strip("[]") for c in st.hole_cards[seat])
+        hole = self.deal.hole[seat]      # PokerKit empties a hand once it is folded or beaten
         return Snapshot(
             hand_id=self.hand_id, deal_key=self.deal.deal_key, seat=seat, hole_own=(hole[0], hole[1]),
             board=self.board, street=self.street, pot=st.total_pot_amount, stacks=tuple(st.stacks), bets=tuple(st.bets),

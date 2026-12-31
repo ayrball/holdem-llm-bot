@@ -7,6 +7,8 @@ use serde::{Deserialize, Serialize};
 use std::io::Read;
 use std::time::Instant;
 
+mod serve;
+
 #[derive(Deserialize, Clone)]
 struct StreetSizes {
     bet: String,
@@ -237,6 +239,9 @@ fn run(req: &Request) -> Result<Response, String> {
 }
 
 fn main() {
+    if std::env::args().nth(1).as_deref() == Some("--serve") {
+        return serve::serve();
+    }
     let mut input = String::new();
     if let Err(e) = std::io::stdin().read_to_string(&mut input) {
         println!("{}", serde_json::json!({"ok": false, "error": format!("stdin: {e}")}));

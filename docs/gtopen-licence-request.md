@@ -1,5 +1,7 @@
 # Draft: licence request to the GTOpen author
 
+> Not needed any more (2026-12-25): the author added an Apache 2.0 licence. Kept as a record.
+
 Post as a GitHub issue on MatthewPDingle/GTOpen (the owner of this project should post it, not an automation).
 
 ---

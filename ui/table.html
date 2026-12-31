@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Heads-up table</title>
+<style>
+:root{color-scheme:dark;--room:#1c1512;--felt:#17614b;--felt2:#0f4838;--rail:#5b3420;--ink:#f7f1e6;--soft:#cdbfae;--card:#fffdf7;--go:#ffcf5c;--bad:#ff9b85}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--room);color:var(--ink);font:16px/1.45 "Segoe UI",system-ui,sans-serif}
+.app{min-height:100%;display:grid;grid-template:auto 1fr auto/minmax(0,1fr) 340px;gap:16px;padding:16px;max-width:1240px;margin:auto}
+header{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:4px 24px;align-items:baseline}
+h1{font-size:22px;margin:0;margin-right:auto}
+header span{color:var(--soft)}header b{color:var(--ink)}
+.table{background:radial-gradient(ellipse at 50% 35%,var(--felt),var(--felt2));border:14px solid var(--rail);border-radius:clamp(60px,14vw,170px);box-shadow:inset 0 6px 18px #0007;display:grid;grid-template-rows:auto 1fr auto;justify-items:center;padding:20px 12px;min-height:440px}
+.seat{display:grid;justify-items:center;gap:6px}
+.who{font-weight:600}.who i{font-style:normal;background:var(--ink);color:#222;border-radius:50%;display:inline-grid;place-items:center;width:22px;height:22px;font-size:13px;margin-left:6px}
+.cards{display:flex;gap:6px;min-height:78px}
+.card{width:56px;height:78px;border-radius:7px;background:var(--card);color:#1d1d1f;display:grid;place-content:center;justify-items:center;font-weight:700;font-size:25px;line-height:1;box-shadow:0 2px 5px #0006}
+.card small{font-size:24px;line-height:1.05}
+.h{color:#c4202f}.d{color:#1f5fc0}.c{color:#1c7a3c}
+.back{background:repeating-linear-gradient(45deg,#8c2f39 0 6px,#a63d48 6px 12px);border:4px solid var(--card)}
+.gap{background:#0002;box-shadow:inset 0 0 0 2px #ffffff26}
+.mid{display:grid;align-content:center;justify-items:center;gap:8px}
+.pot{font-size:20px;font-weight:600}
+.bet{min-height:24px;color:var(--go);font-weight:600}
+aside{display:flex;flex-direction:column;gap:12px;font-size:15px}
+aside h2{font-size:16px;margin:0}
+#log,#past{margin:0;padding:0;list-style:none}
+#log li.s{color:var(--soft);margin-top:6px}
+#past{overflow:auto;max-height:190px}
+#past button{width:100%;min-height:36px;padding:0 8px;display:flex;gap:8px;align-items:center;background:none;font-weight:400;font-size:15px}
+#past button:hover,#past [aria-pressed=true]{background:#46372f}#past b{margin-left:auto}
+.tag{color:var(--bad)}
+#grades{margin:0;padding:0;list-style:none;overflow:auto;max-height:44vh;display:grid;gap:10px}
+#grades p{margin:2px 0 0;color:var(--soft);font-size:14px}
+#grades .g{display:flex;gap:8px;justify-content:space-between}
+.mistake b{color:var(--bad)}.rare b,.possible b{color:var(--go)}.good b{color:#8fdcae}.ungraded b{color:var(--soft);font-weight:400}
+#sum{margin:0 0 8px;color:var(--soft)}
+footer{grid-column:1/-1;min-height:118px;display:grid;align-content:start;gap:10px;justify-items:center}
+#msg{min-height:24px;text-align:center}#msg.bad{color:var(--bad)}
+.row{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;align-items:center}
+button{font:600 16px/1 inherit;font-family:inherit;min-height:44px;padding:0 18px;border:0;border-radius:8px;background:#46372f;color:var(--ink);cursor:pointer}
+button:hover{background:#5a483e}button.go{background:var(--go);color:#2a1c00}button.go:hover{background:#ffdc88}
+button:focus-visible,input:focus-visible{outline:3px solid #8fd3ff;outline-offset:2px}
+input[type=number]{width:104px;height:44px;font:inherit;padding:0 10px;border-radius:8px;border:1px solid #7b6658;background:#2a201b;color:var(--ink)}
+input[type=range]{width:200px;height:44px;accent-color:var(--go)}
+@media(min-width:761px){.app{height:max(100vh,680px);grid-template-rows:auto minmax(0,1fr) auto}aside{overflow:auto;padding-right:6px}#grades,#past{max-height:none;overflow:visible}.table{min-height:0}}
+[hidden]{display:none!important}
+@media(max-width:760px){.app{grid-template-columns:minmax(0,1fr);padding:10px}aside{grid-row:4}.table{min-height:400px;border-width:9px;border-radius:70px}.card{width:46px;height:66px;font-size:21px}.cards{min-height:66px}}
+</style>
+</head>
+<body>
+<div class="app">
+  <header><h1>Heads-up table</h1><span id="count"></span><span>You: <b id="net"></b></span></header>
+  <main class="table">
+    <div class="seat"><div class="who" id="botName"></div><div class="cards" id="botCards"></div><div class="bet" id="botBet"></div></div>
+    <div class="mid"><div class="pot" id="pot"></div><div class="cards" id="board"></div></div>
+    <div class="seat"><div class="bet" id="myBet"></div><div class="cards" id="myCards"></div><div class="who" id="myName"></div></div>
+  </main>
+  <aside><div><h2>This hand</h2><ul id="log"></ul></div><section id="review" hidden aria-live="polite"><h2 id="rtitle"></h2><p id="sum"></p><ul id="grades"></ul></section><div><h2>Past hands</h2><ul id="past"></ul></div></aside>
+  <footer>
+    <div id="msg" role="status" aria-live="polite"></div>
+    <div class="row" id="main">
+      <button id="fold">Fold (F)</button><button id="call"></button><button id="raise" class="go"></button><button id="allin">All-in (A)</button>
+      <button id="next" class="go">Next hand (N)</button>
+    </div>
+    <div class="row" id="sizing"><span class="row" id="sizes"></span><input type="range" id="slide" aria-label="Bet size slider"><input type="number" id="amount" aria-label="Bet size in chips"></div>
+  </footer>
+</div>
+<script>
+{
+const $=id=>document.getElementById(id), n=x=>x.toLocaleString('en-US');
+const bb=x=>(x>0?'+':x<0?'\u2212':'')+Math.abs(x/100).toLocaleString('en-US',{maximumFractionDigits:1})+' bb';
+const suits={s:'\u2660',h:'\u2665',d:'\u2666',c:'\u2663'};
+let st=null, shown='', busy=false, timer=0, picked=null, have='', past='';
+const card=c=>{const e=document.createElement('div');if(!c){e.className='card gap';return e}if(c==='?'){e.className='card back';e.setAttribute('aria-label','Hidden card');return e}
+  e.className='card '+c[1];e.textContent=c[0]==='T'?'10':c[0];const s=document.createElement('small');s.textContent=suits[c[1]];e.append(s);return e};
+const words=t=>{const [k,a]=t.split(':');return a?({bet:'bets ',raise:'raises to ',allin:'all-in for '})[k]+n(+a):({fold:'folds',check:'checks',call:'calls'})[k]};
+const say=(t,bad)=>{$('msg').textContent=t;$('msg').className=bad?'bad':''};
+const li=(t,c)=>{const e=document.createElement('li');e.textContent=t;if(c)e.className=c;return e};
+function name(el,who,stack,button){el.textContent=`${who}: ${n(stack)}`;if(button){const i=document.createElement('i');i.textContent='D';i.title='Dealer button';el.append(i)}}
+function label(){const t=st.turn;if(t&&t.min)$('raise').textContent=`${st.bets[0]||st.bets[1]?'Raise to':'Bet'} ${n(+$('amount').value||0)} (R)`}
+function setAmount(v){$('amount').value=v;$('slide').value=v;label()}
+function draw(s){
+  st=s;
+  $('count').textContent=`Hand ${s.hand}`;$('net').textContent=`${bb(s.net)} over ${s.hands} hand${s.hands===1?'':'s'}`;
+  const key=[s.session,s.hand,s.seq,s.over,s.error,!!s.turn].join();
+  if(key!==shown){
+    shown=key;
+    name($('botName'),'Bot',s.stacks[1],!s.button);name($('myName'),'You',s.stacks[0],s.button);
+    $('botCards').replaceChildren(...(s.bot_hole||['?','?']).map(card));$('myCards').replaceChildren(...s.hole.map(card));
+    $('board').replaceChildren(...[0,1,2,3,4].map(i=>card(s.board[i])));
+    $('pot').textContent=`Pot ${n(s.pot)}`;
+    $('botBet').textContent=!s.over&&s.bets[1]?n(s.bets[1]):'';$('myBet').textContent=!s.over&&s.bets[0]?n(s.bets[0]):'';
+    let street='';const rows=[];for(const x of s.log){if(x.street!==street){street=x.street;rows.push(li(street[0].toUpperCase()+street.slice(1),'s'))}rows.push(li(`${x.you?'You':'Bot'}: ${words(x.token)}`))}
+    $('log').replaceChildren(...rows);
+    const t=s.turn;
+    $('fold').hidden=!(t&&t.fold);$('call').hidden=!t;$('raise').hidden=$('allin').hidden=$('sizing').hidden=!(t&&t.min);$('next').hidden=!(s.over||s.error);
+    if(t){$('call').textContent=t.call?`Call ${n(t.call)} (C)`:'Check (C)';
+      if(t.min){for(const i of [$('slide'),$('amount')]){i.min=t.min;i.max=t.max}
+        $('sizes').replaceChildren(...t.sizes.map(z=>{const b=document.createElement('button');b.textContent=z.label;b.onclick=()=>setAmount(z.to);return b}));
+        setAmount((t.sizes[Math.min(1,t.sizes.length-1)]||{to:t.min}).to)}}
+  }
+  const list=JSON.stringify(s.results)+picked;
+  if(list!==past){past=list;$('past').replaceChildren(...s.results.slice().reverse().map(r=>{const e=li(''),b=document.createElement('button'),w=document.createElement('b'),t=document.createElement('span');
+    b.textContent=`Hand ${r.hand}`;t.className='tag';t.textContent=r.mistakes?`${r.mistakes} mistake${r.mistakes>1?'s':''}`:'';w.textContent=bb(r.won);b.append(t,w);
+    b.setAttribute('aria-pressed',picked===r.hand);b.onclick=()=>{picked=picked===r.hand?null:r.hand;draw(st)};e.append(b);return e}))}
+  showReview(s);
+  if(s.error)say(s.error,true);
+  else if(s.over)say(s.won===0?'Split pot.':`${s.won>0?'You win':'You lose'} ${n(Math.abs(s.won))} chips${s.folded?(s.won>0?'. The bot folded.':'. You folded.'):' at showdown.'}`);
+  else if(s.thinking!==null)say(s.thinking>1?`The bot is thinking (${Math.floor(s.thinking)} s)`:'The bot is thinking');
+  else if(s.turn)say(s.turn.call?`Your turn: ${n(s.turn.call)} to call.`:'Your turn.');
+}
+const verdicts={good:'Good',rare:'Rare',mistake:'Mistake',possible:'Possible mistake',ungraded:'Not graded'};
+async function showReview(s){
+  const last=s.results[s.results.length-1], r=picked?s.results.find(x=>x.hand===picked):s.over?last:null;
+  $('review').hidden=!r||r.review==='off';if(!r||r.review==='off'){have='';return}
+  const key=r.hand+r.review;if(key===have)return;have=key;
+  $('rtitle').textContent=`Review of hand ${r.hand}`;$('grades').replaceChildren();
+  if(r.review!=='done'){$('sum').textContent=r.review==='failed'?'The review failed for this hand.':'Checking your decisions';return}
+  let d;try{d=await load('/api/review/'+r.hand)}catch(e){have='';return}
+  if(have!==key)return;
+  $('sum').textContent=!d.grades.length?'You had no decision in this hand.':!d.graded?'Nothing here could be graded with confidence.':d.mistakes?`${d.mistakes} mistake${d.mistakes>1?'s':''}${d.cost?`, costing ${(d.cost/100).toFixed(1)} bb`:''}${d.cost&&d.grades.some(g=>g.verdict==='mistake'&&g.cost===null)?' plus one or more without a price':''}`:'No mistakes found.';
+  $('grades').replaceChildren(...d.grades.map(g=>{const e=li('',g.verdict),top=document.createElement('div'),b=document.createElement('b');top.className='g';
+    top.append(`${g.street[0].toUpperCase()+g.street.slice(1)}: you ${words(g.token).replace(/^(\w+?)s\b/,(m,v)=>v==='check'||v==='call'||v==='fold'||v==='bet'||v==='raise'?v:m).replace('all-in for','went all-in for')}`);
+    b.textContent=(g.verdict==='good'&&g.trust==='estimate'?'Looks fine':verdicts[g.verdict])+(g.verdict==='mistake'&&g.cost?`, ${(g.cost/100).toFixed(1)} bb`:'');top.append(b);e.append(top);
+    if(g.why){const p=document.createElement('p');p.textContent=g.why;e.append(p)}
+    if(g.verdict==='possible'&&g.trust==='estimate'){const p=document.createElement('p');p.textContent='This flop has no solution yet, so the numbers are rough.';e.append(p)}
+    return e}));
+}
+async function load(path,body){
+  const r=await fetch(path,body?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:{});
+  const d=await r.json();if(!r.ok){const e=new Error(d.error);e.known=true;throw e}return d}
+async function poll(){clearTimeout(timer);try{if(!busy)draw(await load('/api/state'))}catch(e){say('Lost contact with the table. Is the program still running?',true)}
+  timer=setTimeout(poll,st&&(st.turn||st.over)?1000:250)}
+async function send(path,body){if(busy||!st)return;busy=true;let err=null;
+  try{draw(await load(path,{seq:st.seq,...body}))}catch(e){err=e.known?e.message:'Lost contact with the table. Is the program still running?'}
+  busy=false;clearTimeout(timer);if(err){say(err,true);timer=setTimeout(poll,2500)}else timer=setTimeout(poll,250)}
+const act=(kind,to)=>send('/api/act',{kind,to});
+$('fold').onclick=()=>act('fold');$('call').onclick=()=>act(st.turn.call?'call':'check');$('allin').onclick=()=>act('allin');
+$('raise').onclick=()=>act('raise',Number($('amount').value));$('next').onclick=()=>send('/api/next',{});
+$('slide').oninput=()=>setAmount(+$('slide').value);$('amount').oninput=()=>{$('slide').value=$('amount').value;label()};
+$('amount').onkeydown=e=>{if(e.key==='Enter')$('raise').click()};
+document.addEventListener('keydown',e=>{if(e.ctrlKey||e.metaKey||e.altKey||e.repeat||e.target.type==='number')return;
+  const b=$({f:'fold',c:'call',r:'raise',a:'allin',n:'next'}[e.key.toLowerCase()]||'');if(b&&!b.hidden){e.preventDefault();b.click()}});
+poll();
+}
+</script>
+</body>
+</html>

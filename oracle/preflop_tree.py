@@ -14,6 +14,9 @@ from engine.cards import RANKS
 
 ROOT = Path(__file__).resolve().parent.parent
 TREE_FILE = ROOT / "oracle" / "preflop" / "hu200bb_tree.json"
+MEASURED_FILE = TREE_FILE.with_name("hu200bb_measured.json")      # eval/preflop_prices.py --save
+LIMP_FILE = TREE_FILE.with_name("hu200bb_limp_tree.json")          # the game in which the button may limp
+USED = 0.01        # below this share of the range an action is too rare for the solver to have learnt the replies to it
 
 
 def class_index(c1: str, c2: str) -> int:
@@ -50,6 +53,12 @@ class PreflopTree:
         self.config = d["config"]
         self._nodes = {tuple(n["path"]): n for n in d["nodes"]}
         self._exports = {tuple(e["path"]): e for e in d["flop_exports"].values() if not e.get("error")}
+        ev_file = Path(path).with_name(Path(path).name.replace("_tree", "_evs"))
+        e = json.loads(ev_file.read_text(encoding="utf-8")) if ev_file.exists() else {}
+        self._evs = {tuple(n["path"]): n["evs"] for n in e["nodes"]} if e.get("config") == self.config else {}
+        real_file = Path(path).with_name(Path(path).name.replace("_tree", "_measured"))
+        m = json.loads(real_file.read_text(encoding="utf-8")) if real_file.exists() else {}
+        self._measured = {tuple(map(int, k.split(","))): v["hands"] for k, v in m["calls"].items()} if m.get("config") == self.config else {}
 
     def node(self, path: tuple[int, ...]) -> PreflopNode | None:
         n = self._nodes.get(tuple(path))
@@ -95,6 +104,20 @@ class PreflopTree:
         probs = [strat[a * 169 + ci] for a in range(na)]
         s = sum(probs)
         return [p / s for p in probs] if s > 0 else None
+
+    def evs(self, path: tuple[int, ...], ci: int) -> list[float | None] | None:
+        """EV in bb of each action for hand class `ci`, folding = 0. None where the solver's own number is not reliable:
+        actions it (almost) never takes, and every spot behind one, because nobody learnt to answer them."""
+        path = tuple(path)
+        if path not in self._evs or any(self._nodes[path[:k]]["actions"][a]["freq"] < USED for k, a in enumerate(path)):
+            return None
+        return [self._evs[path][a * 169 + ci] if act["kind"] == "fold" or act["freq"] >= USED else None
+                for a, act in enumerate(self._nodes[path]["actions"])]
+
+    def measured_call(self, path: tuple[int, ...], ci: int) -> tuple[float, float] | None:
+        """(EV in chips with folding = 0, sampling error) of calling at `path`, averaged over really solved flops."""
+        hit = self._measured.get(tuple(path), {}).get(str(ci))
+        return tuple(hit) if hit else None
 
     def flop_export(self, path: tuple[int, ...]) -> dict | None:
         """{range_oop, range_ip, pot_bb, eff_stack_bb, ...} for a line that ends in a call to the flop."""

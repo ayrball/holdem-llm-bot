@@ -72,13 +72,32 @@ Validated against the solver's README example (`Td9d6hQc`, pot 200, stack 900, s
 `60%, e, a` / `2.5x`): identical root actions, hand ordering and hand counts; solve 172 ms on
 16 threads.
 
+### Persistent mode (`pfs-cli --serve`, added 2026-12-25)
+
+Used by `pfs_client.py` for live turn and river decisions. One JSON request per line on stdin, one reply per line
+on stdout. Every request may carry an `id`; replies have `id`, `ok`, and on failure `code` and `error`.
+
+| op | Fields | Reply |
+|---|---|---|
+| `solve` | As the one-shot request, except: ranges may be 1,326-weight arrays (`combo_index` order); only the streets being solved need sizes; no `history`, `threads` or donk sizes; plus `forced_line`, `time_limit_ms` (15000), `max_memory_mb` (4096) | `handle`, `status` (`converged`, `time_limit`, `max_iterations`), `exploitability_pct_pot`, `iterations`, `solve_ms`, `memory_bytes` |
+| `node` | `handle`, `history` (tokens, e.g. `["bet:825", "call", "deal:2c"]`) | `kind` (`action`, `chance`, `terminal`), `board`, `pot`, `player`, `actions`, `strategy[action][hand]`, `action_ev[action][hand]`, and per seat `combos`, `reach`, `matchups`, `equity`, `ev` |
+| `release` | `handle` | `released` |
+| `ping` | | `version`, `threads` |
+
+- Tokens are the engine's (`bet:<to>`, `raise:<to>`, `allin:<to>`, street totals in chips). Aggressive actions match by amount.
+- `forced_line` inserts each listed action if the menu lacks it and removes every alternative (P-mode of
+  `docs/specs/action_translation.md` 6.3). It does not narrow ranges: the caller passes the ranges after those actions.
+- EVs are gross chips: fold is 0 and chips already in the pot are not subtracted.
+- This is the interim worker, not the `hu-oracle` protocol of `docs/specs/oracle_api.md`. It has no locks and no cache.
+
+`pfs_client.decide(client, snapshot, oop_range, ip_range)` solves the current street and draws the action. When a line
+is off the menu, or the solver gives it almost no range, it re-solves with `forced_line` and sets `Decision.forced`. The
+ranges are then **not** narrowed by that street's earlier actions; that needs the range tracker (not built yet).
+
 ### Not yet implemented (needed for Stage 0b)
 
 - Full-tree dump (every node, every hand) for node-level label extraction.
-- Strategy locks (`lock_current_strategy`) for off-tree human sizes and exploit nodelocks.
-- Ranges as 1,326-weight vectors (`Range::from_raw_data`) instead of strings.
-- A persistent server mode (keep the process alive, several requests per board) to avoid
-  re-building and re-allocating flop trees.
+- Strategy locks (`lock_current_strategy`) for exploit nodelocks.
 
 ## spike/
 

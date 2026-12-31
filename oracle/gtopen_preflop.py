@@ -11,6 +11,8 @@ postflop solve. Treat the ranges as a calibrated starting point, to be validated
 plan's own preflop CFR+ later.
 
 Usage: python oracle/gtopen_preflop.py --stack 200 --open 2.5 --threebet 3.5 --fourbet 2.2
+       python oracle/gtopen_preflop.py --limp --cpu --target-gap 0.003     # the game with limps: hu200bb_limp*.json
+       python oracle/gtopen_preflop.py --evs-only      # solve the saved game again and write only hu200bb_evs.json
 """
 from __future__ import annotations
 
@@ -70,6 +72,34 @@ class PreflopLab:
         return self._post("/api/preflop/export", {"path": path})
 
 
+def dump_evs(lab: PreflopLab, cfg: dict, nodes: list[dict], st: dict, name: str) -> Path:
+    """What every action is worth to every hand class, in bb with folding = 0 (<name>_evs.json).
+
+    `nodes` are the saved tree's. With --evs-only the solve behind the EVs is a repeat, so its strategy is compared first.
+    """
+    rows, worst = [], 0.0
+    for n in nodes:
+        na = len(n["actions"])
+        now, saved = lab.node(n["path"]), n["strategy"]
+        combos = [(6 if i // 13 == i % 13 else 4 if i // 13 > i % 13 else 12) * n["reach"][i] for i in range(169)]
+        moved = sum(w * max(abs(now["strategy"][a * 169 + i] - saved[a * 169 + i]) for a in range(na)) for i, w in enumerate(combos))
+        if len(n["path"]) < 3 and n["path"] in ([], [1], [1, 2]):
+            worst = max(worst, moved / sum(combos))
+        evs = lab._post("/api/preflop/action-evs", {"path": n["path"]})["evs"]
+        if any(e is None for e in evs):
+            raise RuntimeError(f"no EVs at {n['path']}")
+        fold = -n["invested"][n["actor"]]                               # what folding would be worth where checking is free
+        if n["actions"][0]["kind"] == "fold" and max(abs(e - fold) for e in evs[:169]) > 1e-3:
+            raise RuntimeError(f"folding is worth {evs[0]} at {n['path']}, expected {fold}")
+        rows.append({"path": n["path"], "evs": [round(e - fold, 4) for e in evs]})
+    if worst > 0.03:
+        raise RuntimeError(f"this solve plays differently from the saved one ({worst:.1%} of the range moved); nothing written")
+    path = OUT_DIR / f"{name}_evs.json"
+    path.write_text(json.dumps({"config": cfg, "unit": "bb, folding = 0, action-major like the strategy", "iteration": st.get("iteration"),
+                                "gaps": st.get("gaps"), "strategy_moved": round(worst, 4), "nodes": rows}), encoding="utf-8")
+    return path
+
+
 def find_action(view: dict, *needles: str) -> int:
     """Match on the action kind first (fold/call/raise/jam), then on the label text."""
     kinds = [str(a.get("kind", "")).lower() for a in view["actions"]]
@@ -99,7 +129,11 @@ def main() -> None:
     ap.add_argument("--target-gap", type=float, default=0.01)
     ap.add_argument("--port", type=int, default=3739)
     ap.add_argument("--cpu", action="store_true")
+    ap.add_argument("--evs-only", action="store_true", help="leave the saved ranges and strategies alone; add their EVs")
+    ap.add_argument("--limp", action="store_true", help="let the button limp; priced with the learned flop model")
+    ap.add_argument("--iso", type=float, default=3.5, help="with --limp: the big blind's raise over a limp")
     args = ap.parse_args()
+    name = f"hu{int(args.stack)}bb" + ("_limp" if args.limp else "")
 
     cfg = {
         "positions": ["SB", "BB"], "stack": args.stack, "posts": [0.5, 1.0], "ante": 0.0, "limp": False,
@@ -107,11 +141,19 @@ def main() -> None:
         "max_raises": args.max_raises, "add_allin": True, "allin_threshold": 0.85,
         "rake_pct": 0.0, "rake_cap": 0.0, "no_flop_no_drop": True, "realization": args.realization,
     }
+    if args.limp:           # on 300 solved flops this model's price of calling an open is off by 0.11 bb, "balanced" by 0.29
+        cfg |= {"limp": True, "open_raises_by_seat": [[args.open], [args.iso]], "realization": "leafnet", "leaf_net": "v4"}
     OUT_DIR.mkdir(parents=True, exist_ok=True)
     srv = GTOpenServer(port=args.port, gpu=not args.cpu, log_path=OUT_DIR / "gto-server-preflop.log")
     srv.start()
     lab = PreflopLab(srv)
     try:
+        if args.evs_only:
+            saved = json.loads((OUT_DIR / f"{name}_tree.json").read_text(encoding="utf-8"))
+            lab.build(saved["config"])
+            st = lab.solve(args.iterations, args.target_gap)
+            print("wrote", dump_evs(lab, saved["config"], saved["nodes"], st, name))
+            return
         t0 = time.time()
         info = lab.build(cfg)
         print("built:", json.dumps(info), file=sys.stderr)
@@ -152,11 +194,12 @@ def main() -> None:
                     exports[",".join(map(str, pth))] = {"path": pth, "pot": v.get("pot"), "invested": v.get("invested"), **lab.export(pth)}
                 except RuntimeError as e:
                     exports[",".join(map(str, pth))] = {"path": pth, "error": str(e)[:300]}
-        tree_file = OUT_DIR / f"hu{int(args.stack)}bb_tree.json"
+        tree_file = OUT_DIR / f"{name}_tree.json"
         tree_file.write_text(json.dumps({"config": cfg, "class_index": "pair r*13+r, suited hi*13+lo, offsuit lo*13+hi; ranks 2=0..A=12",
                                          "nodes": tree_nodes, "flop_exports": exports}), encoding="utf-8")
         print(f"preflop tree: {len(tree_nodes)} action nodes, {len(exports)} flop exports -> {tree_file}", file=sys.stderr)
-        path = OUT_DIR / f"hu{int(args.stack)}bb.json"
+        dump_evs(lab, cfg, tree_nodes, st, name)
+        path = OUT_DIR / f"{name}.json"
         path.write_text(json.dumps(out, indent=1), encoding="utf-8")
         print(json.dumps({"ok": True, "file": str(path), "solve_s": out["solve_s"], "status": out["status"],
                           "open_call": {k: out["export_open_call"].get(k) for k in ("pot_bb", "eff_stack_bb", "oop_pos", "ip_pos")},

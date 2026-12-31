@@ -53,6 +53,19 @@ MENUS = {
         "ip": [{"bet": "33 75", "raise": "2.5x", "donk": ""}, {"bet": "66", "raise": "2.5x", "donk": ""}, {"bet": "100", "raise": "2.5x", "donk": ""}],
         "max_raises": 1, "add_allin": False, "allin_threshold": 85.0,
     },
+    # v1g_nolead: v1g without the big blind betting first on the flop, for single-raised pots. v1g leads 0.0-0.6% there
+    # and playing v1g_nolead in its place costs nothing measurable (docs/STATUS.md). 9 GB whole; GTOpen solves it in parts on less.
+    "v1g_nolead": {
+        "oop": [{"bet": "", "raise": "2.5x", "donk": ""}, {"bet": "66", "raise": "2.5x", "donk": ""}, {"bet": "100", "raise": "2.5x", "donk": ""}],
+        "ip": [{"bet": "33 75", "raise": "2.5x", "donk": ""}, {"bet": "66", "raise": "2.5x", "donk": ""}, {"bet": "100", "raise": "2.5x", "donk": ""}],
+        "max_raises": 1, "add_allin": False, "allin_threshold": 85.0,
+    },
+    # v1g_limp: for a pot of only 2 bb, where the 33% bet of v1g would be smaller than the 1 bb minimum
+    "v1g_limp": {
+        "oop": [{"bet": "75", "raise": "2.5x", "donk": ""}, {"bet": "66", "raise": "2.5x", "donk": ""}, {"bet": "100", "raise": "2.5x", "donk": ""}],
+        "ip": [{"bet": "50 100", "raise": "2.5x", "donk": ""}, {"bet": "66", "raise": "2.5x", "donk": ""}, {"bet": "100", "raise": "2.5x", "donk": ""}],
+        "max_raises": 1, "add_allin": False, "allin_threshold": 85.0,
+    },
     # v2big: for 80-96 GB Colab cards (A100 80GB, RTX PRO 6000). Two flop sizes for both players, OOP donk
     # leads on turn and river, two raises per street. Estimate 80.5 GB (200bb SRP): too tight for 80 GB, so use it
 # for 3-bet pots (20.6 GB) or on a 96 GB RTX PRO 6000 only.
@@ -187,8 +200,10 @@ def hand_rows(view: dict, p: int, with_strategy: bool) -> list[dict]:
     return out
 
 
-def dump_tree(srv: GTOpenServer, out_path: Path, max_nodes: int = 2000, turn_cards: int = 4, river_cards: int = 3) -> dict:
-    """BFS over action nodes; chance nodes expand to a sampled card subset. Returns counts."""
+def dump_tree(srv: GTOpenServer, out_path: Path, max_nodes: int = 2000, turn_cards: int = 4, river_cards: int = 3,
+              first_street_only: bool = False) -> dict:
+    """BFS over action nodes; chance nodes expand to a sampled card subset, or to nothing with first_street_only.
+    Returns counts."""
     out_path.parent.mkdir(parents=True, exist_ok=True)
     nodes = hands = 0
     salt = 0
@@ -210,7 +225,7 @@ def dump_tree(srv: GTOpenServer, out_path: Path, max_nodes: int = 2000, turn_car
                 hands += len(rec["hands"])
                 for i in range(len(v["actions"])):
                     queue.append(path + [{"type": "action", "index": i}])
-            elif kind == "chance":
+            elif kind == "chance" and not first_street_only:
                 cards = v.get("available_cards") or []
                 k = turn_cards if v["street"] <= 1 else river_cards
                 salt += 1
