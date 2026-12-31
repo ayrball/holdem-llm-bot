@@ -1,14 +1,13 @@
 """Check the value of a closing call against a second PokerKit branch that folds."""
-import json
 from pathlib import Path
 import shutil
-import subprocess
 
 import pytest
 
 from engine.deal import make_deal
 from engine.hand import Hand, V1G
 from riverlab import Match
+from tests.browser_math import run_js
 
 pytestmark = pytest.mark.skipif(not shutil.which("node"), reason="Browser logic needs Node")
 
@@ -18,11 +17,7 @@ def browser(rows, expression):
     logic = app[app.index("function targetsWager("):app.index("function sameDeal(")]
     logic += app[app.index("function endedByFold("):app.index("function startReplay(")]
     logic += app[app.index("function closingCall("):app.index("function closingCallPanel(")]
-    result = subprocess.run(["node","-e",logic+"""
-      const rows=JSON.parse(require("fs").readFileSync(0,"utf8"));
-      console.log(JSON.stringify("""+expression+"));"], input=json.dumps(rows),
-      text=True, capture_output=True, check=True, timeout=15)
-    return json.loads(result.stdout)
+    return run_js(logic + "\nconst rows=testInput;\nconsole.log(JSON.stringify(" + expression + "));", rows)
 
 
 def branch(i, moves):

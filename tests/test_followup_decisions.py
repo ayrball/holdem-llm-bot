@@ -172,9 +172,14 @@ def test_saved_responses_against_the_public_price_groups():
                 size = context(s.street, s.seat, raises, s.bets, s.pot)[0]
                 reply = action.token if action.token in ("fold", "call") else "raise"
                 side = "you" if s.seat == i % 2 else "opponent"
+                # Read check-raises from the engine's own moves on this street.
+                line = [(m.seat, m.token) for m in branch.history if m.street == s.street]
+                chance = line[-2:-1] == [(s.seat, "check")] and s.stacks[1-s.seat] > 0
+                facing = line[-3:-2] == [(1-s.seat, "check")] and ":" in line[-1][1]
                 expected[side].append(dict(index=len(hands), step=step, street=s.street, size=size,
                                            reply=reply, kind="bet" if raises == 1 else "raise",
-                                           allin=not s.stacks[1-s.seat], call=due, base=s.pot-due,
+                                           allin=not s.stacks[1-s.seat], checkRaiseChance=chance,
+                                           facingCheckRaise=facing, call=due, base=s.pot-due,
                                            after=s.pot+due))
             branch.apply(action.token)
         view = Match(i % 2, game).view()
@@ -206,6 +211,8 @@ def test_saved_responses_against_the_public_price_groups():
         assert {e["size"] for e in actual["events"]} == {"small", "medium", "large"}
         assert {e["reply"] for e in actual["events"]} == {"fold", "call", "raise"}
         assert any(e["allin"] for e in actual["events"])
+        assert {e["checkRaiseChance"] for e in actual["events"]} == {False, True}
+        assert {e["facingCheckRaise"] for e in actual["events"]} == {False, True}
     checks = []
     for events in expected.values():
         for street in range(4):
