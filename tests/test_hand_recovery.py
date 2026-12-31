@@ -58,6 +58,38 @@ def test_failed_reply_changes_nothing_and_the_same_move_works_later(table, monke
     assert table.play(body) == after
 
 
+@pytest.mark.parametrize("name", ["explain", "pick"])
+def test_failure_after_the_bot_draws_its_move(table, monkeypatch, name):
+    view = your_turn(table)
+    before = table.matches[view["id"]]
+    real = getattr(riverlab, name)
+
+    def broken(*args):
+        result = real(*args)
+        if name == "pick" or args[0].seat != view["seat"]:
+            raise RuntimeError("simulated")
+        return result
+
+    monkeypatch.setattr(riverlab, name, broken)
+    body = dict(id=view["id"], seq=view["seq"], action="raise:250")
+    with pytest.raises(RuntimeError):
+        table.play(body)
+    assert table.matches[view["id"]] is before and before.view() == view
+    monkeypatch.setattr(riverlab, name, real)
+    assert table.play(body)["seq"] == view["seq"]+1
+
+
+def test_failure_after_the_bot_moves(table, monkeypatch):
+    view = your_turn(table)
+    before = table.matches[view["id"]]
+    monkeypatch.setattr(riverlab.Match, "view", lambda self: 1/0)
+    body = dict(id=view["id"], seq=view["seq"], action="raise:250")
+    with pytest.raises(ZeroDivisionError):
+        table.play(body)
+    monkeypatch.undo()
+    assert table.matches[view["id"]] is before and before.view() == view
+
+
 def test_retry_draws_the_same_reply_as_an_undisturbed_hand(table, monkeypatch):
     from copy import deepcopy
     view = your_turn(table)
@@ -71,32 +103,70 @@ def test_retry_draws_the_same_reply_as_an_undisturbed_hand(table, monkeypatch):
     assert table.play(dict(id=view["id"], seq=view["seq"], action="call")) == twin.view()
 
 
+def network(outputs, value=0.):
+    sizes = [(54, 4), (4, 4), (4, 4), (4, outputs)]
+    member = [([[value]*a for _ in range(b)], [value]*b) for a, b in sizes]
+    return gzip.compress(json.dumps(dict(members=[member]*3)).encode())
+
+
+@pytest.fixture
+def damaged(tmp_path, monkeypatch):
+    weights = tmp_path/"portable.json.gz"
+    monkeypatch.setattr(portable, "WEIGHTS", weights)
+    monkeypatch.setattr(strategy, "MODEL", tmp_path/"strategy.pt")
+
+    def clear():
+        portable.layers.cache_clear()
+        strategy._warn_damaged_once.cache_clear()
+
+    def write(content):
+        weights.write_bytes(content)
+        clear()
+    yield write
+    clear()
+
+
+def test_research_stops_on_a_damaged_model(damaged):
+    from engine.deal import make_deal
+    from engine.hand import Hand, V1G
+    damaged(network(1))
+    assert strategy.BACKUP_ON_DAMAGE is False
+    hand = Hand(make_deal(5, 0), 20000, V1G)
+    for token in ("raise:250", "call"):
+        hand.apply(token)
+    with pytest.raises(strategy.DamagedModel):
+        riverlab.decide(hand.snapshot(0))
+    damaged(network(3))
+    assert riverlab.decide(hand.snapshot(0))[1] == "Strategy model"
+
+
 @pytest.mark.parametrize("content", [
+    network(1), network(2), network(3, float("nan")), network(3, 1e200),
     b"", b"not gzip", gzip.compress(b"{}"), gzip.compress(b"not json"),
     gzip.compress(json.dumps(dict(members=[])).encode()),
     gzip.compress(json.dumps(dict(members=[[[[[1]], [0]]]*4]*3)).encode()),
     gzip.compress(json.dumps(dict(members=[1, 2, 3])).encode())[:-9],
     gzip.compress(b"x"*5000)[:40]])
-def test_damaged_model_uses_the_backup_rule(tmp_path, monkeypatch, capsys, content):
-    weights = tmp_path/"portable.json.gz"
-    weights.write_bytes(content)
-    monkeypatch.setattr(portable, "WEIGHTS", weights)
-    monkeypatch.setattr(strategy, "MODEL", tmp_path/"strategy.pt")
-    portable.layers.cache_clear()
-    strategy._warn_damaged_once.cache_clear()
-    try:
-        assert not strategy.ready()
-        assert strategy.predict_mix(("check", "bet:100"), [0.]*54) is None
-        table = riverlab.Table()
-        view = table.play({"seat": 0})
-        while not view["over"]:
-            view = table.play(dict(id=view["id"], seq=view["seq"], action=view["legal"][-2 if view["street"] == 0 else 0]))
-        assert sum(view["stacks"]) == 40000
-        assert all(r["source"] != "Strategy model" for r in view["review"])
-        assert capsys.readouterr().err.count("cannot read its trained model") == 1
-    finally:
-        portable.layers.cache_clear()
-        strategy._warn_damaged_once.cache_clear()
+def test_the_app_plays_on_with_a_damaged_model(damaged, monkeypatch, capsys, content):
+    damaged(content)
+    monkeypatch.setattr(strategy, "BACKUP_ON_DAMAGE", True)
+    assert not strategy.ready()
+    assert strategy.predict_mix(("fold", "call", "raise:100"), [0.]*54) is None
+    # Raise to 250 and get called, on a covered line that needs the model.
+    from engine.deal import make_deal
+    from engine.hand import Hand, V1G
+    hand = Hand(make_deal(5, 0), 20000, V1G)
+    game = riverlab.Match(1, hand)
+    for token in ("raise:250", "call"):
+        hand.apply(token)
+        game.notes.append(dict(seat=0, street=0, action=token, source="Fixture", reason="Fixture", mix={}))
+    game.step()
+    while not hand.over:
+        game.step(next(t for t in hand.legal() if t in ("check", "call")))
+    view = game.view()
+    assert sum(view["stacks"]) == 40000
+    assert {r["source"] for r in game.notes[2:]} == {"Equity fallback"}
+    assert capsys.readouterr().err.count("cannot read its trained model") == 1
 
 
 @pytest.mark.skipif(not portable.WEIGHTS.exists(), reason="portable weights unavailable")

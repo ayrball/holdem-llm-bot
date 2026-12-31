@@ -281,7 +281,10 @@ def _load():
 def ready() -> bool:
     """Return whether the local CPU policy is available."""
     if MODEL.with_name("portable.json.gz").is_file():
-        return predict_mix(("check",), [0.] * 54) is not None
+        try:
+            return predict_mix(("fold", "call", "raise"), [0.] * 54) is not None
+        except DamagedModel:
+            return False
     return _load() is not None
 
 
@@ -312,14 +315,19 @@ def half_pot_response(s: Snapshot):
     return predict_mix(s.legal[:3], features + strength(s.board, s.hole_own))
 
 
+class DamagedModel(RuntimeError):
+    """The trained model exists but cannot give usable probabilities."""
+
+
+# Matches and training must stop on a damaged model, or its results would measure
+# the backup rule. Only the app sets this, so that a player can finish the hand.
+BACKUP_ON_DAMAGE = False
+
+
 @lru_cache(maxsize=1)
 def _warn_damaged_once(message):
     print(f"Riverlab cannot read its trained model ({message}). The bot will use its backup rule.",
           file=sys.stderr, flush=True)
-
-
-def _warn_damaged(exc):
-    _warn_damaged_once(f"{type(exc).__name__}: {exc}")
 
 
 def predict_mix(legal, features):
@@ -327,10 +335,14 @@ def predict_mix(legal, features):
         from learning.portable import probabilities
         try:
             probs = probabilities(features, len(legal))
+            if len(probs) != len(legal) or not all(map(math.isfinite, probs)):
+                raise ValueError("The model gave unusable probabilities")
         except (OSError, EOFError, zlib.error, ValueError, TypeError, KeyError, IndexError, ArithmeticError) as exc:
-            _warn_damaged(exc)
+            if not BACKUP_ON_DAMAGE:
+                raise DamagedModel(f"Cannot use {MODEL.with_name('portable.json.gz')}") from exc
+            _warn_damaged_once(f"{type(exc).__name__}: {exc}")
             return None
-        return dict(zip(legal, probs, strict=True)) if all(map(math.isfinite, probs)) else None
+        return dict(zip(legal, probs, strict=True))
     model = _load()
     if model is None:
         return None

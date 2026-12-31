@@ -3484,24 +3484,27 @@ function setupBotChoice(panel,h) {
   show();
 }
 
-// The backup rule compares a hand with random cards. Its rates and equity are
-// not advice, so a review keeps only the facts. Saved hands get the same rule.
+// Show rates only from a named table or model. The backup rule compares a hand
+// with random cards, so its numbers are not advice. A save with a missing or
+// unknown label gets the same treatment, because it could hold those numbers.
+const ratedSources=['Preflop Lab','Preflop Lab 2 BB','Strategy model','Half-pot estimate','Menu','Hidden hand'];
 function ungradedNote(item,frame,hero) {
   const reason=String(item.reason ?? '');
   const label=/^(High card|One pair|Two pair|Three of a kind|Straight|Flush|Full house|Four of a kind|Straight flush)\. /.exec(reason);
   const size=/This is \d+ chips? (?:above|below) the nearest menu size of \d+\./.exec(reason);
   const facts=[label?label[0].trim():'',
     hero?'Not graded. Riverlab has no solver values for this decision.':
-      'The bot used its backup rule here. This is not a solver strategy.',
+      item.source==='Equity fallback'?'The bot used its backup rule here. This is not a solver strategy.':
+        'This record does not say how the bot chose its move.',
     size?size[0]:'',
     reason.includes('No possible opponent hand can win outright.')?'No possible opponent hand can win outright.':'',
     frame?.call?`Calling costs ${frame.call} into ${frame.pot}. Break-even equity without future bets is ${
       priceDigits(100*frame.call/(frame.pot+frame.call))}%.`:''];
-  return {...item,source:hero?'Not graded':'Backup rule',mix:null,text:facts.filter(Boolean).join(' ')};
+  return {...item,source:hero?'Not graded':item.source==='Equity fallback'?'Backup rule':'Unknown',mix:null,text:facts.filter(Boolean).join(' ')};
 }
 
 function displayNote(item,frame,hero,reveal) {
-  if (item.source==='Equity fallback') return ungradedNote(item,frame,hero);
+  if (!ratedSources.includes(item.source)) return ungradedNote(item,frame,hero);
   // A damaged strategy should not prevent reviewing a sound chip history.
   const entries=Object.entries(item.mix || {});
   const recorded=entries.length>0;

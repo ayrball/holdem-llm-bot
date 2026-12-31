@@ -14,6 +14,9 @@ pytestmark = pytest.mark.skipif(not shutil.which("node"), reason="Browser logic 
 APP = Path(__file__).resolve().parents[1]/"web/app.js"
 
 
+RATED = {"Preflop Lab", "Preflop Lab 2 BB", "Strategy model", "Half-pot estimate", "Menu", "Hidden hand"}
+
+
 def displayed(views):
     app = APP.read_text(encoding="utf8")
     cut = lambda a, b: app[app.index(a):app.index(b)]
@@ -22,7 +25,7 @@ def displayed(views):
     logic += cut("function endedByFold(", "function startReplay(")
     logic += cut("function priceDigits(", "function customPrice(")
     logic += cut("function notesAligned(", "function setupBotChoice(")
-    logic += cut("function ungradedNote(", "function showReview(")
+    logic += cut("const ratedSources=", "function showReview(")
     return run_js(logic + """
       console.log(JSON.stringify(testInput.map(h=>{
         const frames=reviewTimeline(h), aligned=notesAligned(h,frames);
@@ -53,6 +56,7 @@ def test_backup_rule_numbers_never_reach_a_review():
     for view, notes in zip(views, displayed(views), strict=True):
         for raw, note in zip(view["review"], notes, strict=True):
             if raw["source"] != "Equity fallback":
+                assert raw["source"] in RATED  # A new source needs a decision about its numbers.
                 assert note["source"] == raw["source"]
                 seen["solver"] += bool(raw["mix"]) and note["mix"] == raw["mix"]
                 continue
@@ -84,6 +88,18 @@ def test_old_saves_and_damaged_text():
     text = note(reason="Flush. Custom size. No grade. This is 2 chips above the nearest menu size of 75. Bet 97.3%.")["text"]
     assert text.startswith("Flush. Not graded.") and "2 chips above the nearest menu size of 75." in text
     assert "97.3" not in text
+
+
+def test_missing_or_unknown_labels_hide_every_rate():
+    view = next(v for v in finished_hands() if any(r["source"] == "Equity fallback" for r in v["review"]))
+    for label in (None, "", "Equity fallbak", "equity fallback", "constructor", 7, ["Strategy model"]):
+        rows = [dict(r, source=label) if r["source"] == "Equity fallback" else r for r in view["review"]]
+        missing = [{k: v for k, v in r.items() if k != "source" or v is not None} for r in rows]
+        for raw, note in zip(rows, displayed([dict(view, review=missing)])[0], strict=True):
+            if raw["source"] == label:
+                assert note["mix"] is None and not note["choice"]
+                assert note["source"] in ("Not graded", "Unknown")
+                assert not re.search(r"random|showdown equity|of the time|fallback", note["text"])
 
 
 def test_a_hand_that_cannot_lose_keeps_that_fact():

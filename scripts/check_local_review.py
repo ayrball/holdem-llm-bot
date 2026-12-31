@@ -137,7 +137,7 @@ def check_play_sequence(browser,url):
             assert page.locator(".board .card").count()==len(view["board"])
             return view
 
-        for i,(seat,opening) in enumerate(((1,317),(1,200),(1,19999),(1,20000),(1,250),(0,None),(0,None))):
+        for i,(seat,opening) in enumerate(((1,317),(1,200),(1,19999),(1,20000),(1,250),(0,None),(0,None),(1,None))):
             if not i:
                 view=reply(lambda:page.goto(url+"#play"))
             else:
@@ -256,6 +256,8 @@ def check_play_sequence(browser,url):
             saved=page.evaluate("JSON.parse(localStorage.getItem('riverlab.stats.v1'))")
             assert saved["net"]==net and saved["count"]==len(seen)
             assert {h["id"] for h in saved["hands"]}==seen
+        # The last hand starts with a button call. No table covers that line, so
+        # the player always makes at least one backup-rule decision in it.
         assert True in backups, "No backup-rule decision was reviewed"
         assert not errors,errors
     finally:

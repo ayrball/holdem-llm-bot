@@ -33,7 +33,13 @@ def export():
 @lru_cache(maxsize=1)
 def layers():
     with gzip.open(WEIGHTS,"rt") as file:
-        return json.load(file)["members"]
+        members = json.load(file)["members"]
+    # A file can be readable and still have the wrong networks in it.
+    if len(members)!=len(FILES) or any(
+            len(m)!=4 or any(len(row)!=54 for row in m[0][0]) or len(m[3][0])!=3 or len(m[3][1])!=3
+            for m in members):
+        raise ValueError("Unexpected network shape")
+    return members
 
 
 def scores(x, layers):

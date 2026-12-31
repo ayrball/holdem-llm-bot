@@ -235,6 +235,7 @@ def main():
     args = parser.parse_args()
     if args.test_session and (args.port != 0 or not args.no_browser):
         parser.error("--test-session requires --port 0 --no-browser")
+    strategy.BACKUP_ON_DAMAGE = True  # A player can finish the hand. Research code stops instead.
     launch = not args.no_browser and (args.open or getattr(sys,"frozen",False))
     if launch:
         url = f"http://127.0.0.1:{args.port}/"
