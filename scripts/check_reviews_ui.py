@@ -1999,10 +1999,10 @@ def check_bot_choice(page):
         const history=[
             [0,1,'raise:19999',19949],[0,0,'call',19899],[1,0,'allin:1',1],[1,1,'call',1]
         ].map(([street,seat,token,add])=>({street,seat,token,add}));
-        const review=history.map(({seat,street,token})=>({seat,street,action:token,source:'Equity fallback',reason:'Decision'}));
+        const review=history.map(({seat,street,token})=>({seat,street,action:token,source:'Strategy model',reason:'Decision'}));
         review[1].mix={fold:0,call:1,'allin:20000':0};
         review[2].mix={check:.875,'allin:1':.125};
-        review[2].reason="One pair. The fallback rule uses this action 0.0% of the time.";
+        review[2].reason="One pair. The reference uses this action 0.0% of the time.";
         review[3].mix={fold:.5,call:.5};
         review[3].reason='Calling costs 1 into 39999. Break-even equity without future bets is 0.0%.';
         data.hands=[{time:Date.now(),over:true,seat:1,street:3,hole:['As','Js'],villain:['Kc','Ks'],

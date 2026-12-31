@@ -124,6 +124,7 @@ def check_play_sequence(browser,url):
     page.route("**/api/play",choose_button)
     try:
         seen=set()
+        backups=set()
         net=0
         def reply(submit):
             with page.expect_response("**/api/play") as event:
@@ -181,7 +182,15 @@ def check_play_sequence(browser,url):
             assert page.locator("#review article").count()==len(view["history"])
             for pos,move in enumerate(view["history"]):
                 article=page.locator("#review article").nth(pos)
-                explain=bool(view["villain"]) and move["seat"]!=seat
+                backup=view["review"][pos]["source"]=="Equity fallback"
+                explain=bool(view["villain"]) and move["seat"]!=seat and not backup
+                if backup:
+                    # The backup rule is not a strategy. Only the price of a call may be a percentage.
+                    shown=article.inner_text()
+                    wanted="Not graded." if move["seat"]==seat else "The bot used its backup rule here."
+                    assert wanted in shown and not article.locator(".mix").count(),shown
+                    assert not any(s in shown for s in ("of the time","random hand","showdown equity")),shown
+                    backups.add(move["seat"]==seat)
                 assert article.locator(".bot-choice").count()==int(explain)
                 assert article.locator(".mix.played").count()==int(explain)
                 if explain:
@@ -247,6 +256,7 @@ def check_play_sequence(browser,url):
             saved=page.evaluate("JSON.parse(localStorage.getItem('riverlab.stats.v1'))")
             assert saved["net"]==net and saved["count"]==len(seen)
             assert {h["id"] for h in saved["hands"]}==seen
+        assert True in backups, "No backup-rule decision was reviewed"
         assert not errors,errors
     finally:
         page.close()

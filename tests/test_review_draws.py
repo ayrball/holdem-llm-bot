@@ -73,10 +73,12 @@ def test_bot_move_filter_follows_actual_wager_and_seat():
             s = game.snapshot(game.actor)
             other = next(a for a in s.legal if a != move)
             prob = rng.choice([.0001, .04999, .05, .25, .5, .75, 1.])
-            notes.append(dict(street=s.street, seat=s.seat, action=move, source="Equity fallback",
+            # Rates from the backup rule are not a strategy. The filter must skip them.
+            source = rng.choice(["Strategy model", "Preflop Lab", "Equity fallback"])
+            notes.append(dict(street=s.street, seat=s.seat, action=move, source=source,
                               reason="Fixture", mix={move:prob, other:1-prob}))
             game.apply(move)
-            if prob < 1 and moves[-1] != "fold":
+            if prob < 1 and moves[-1] != "fold" and source != "Equity fallback":
                 response = None
                 if not game.over and game.snapshot(game.actor).bounds.call_add:
                     response = i+1

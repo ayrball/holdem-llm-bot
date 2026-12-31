@@ -3431,7 +3431,8 @@ function matchedBotMoves(h,frames,mode) {
 function botMix(item,frame,h) {
   if (!frame || item.seat===h.seat || !item.mix || Array.isArray(item.mix) ||
       typeof item.mix!=='object' || !Object.hasOwn(item.mix,item.action) ||
-      !['Preflop Lab','Preflop Lab 2 BB','Equity fallback','Strategy model','Half-pot estimate','Menu'].includes(item.source)) return null;
+      // The backup rule is left out. Its rates are not a strategy to study.
+      !['Preflop Lab','Preflop Lab 2 BB','Strategy model','Half-pot estimate','Menu'].includes(item.source)) return null;
   const entries=Object.entries(item.mix);
   if (!validReviewMix(entries,frame) || item.mix[item.action]<=0) return null;
   const positive=entries.filter(([,p])=>p>0);
@@ -3483,13 +3484,30 @@ function setupBotChoice(panel,h) {
   show();
 }
 
+// The backup rule compares a hand with random cards. Its rates and equity are
+// not advice, so a review keeps only the facts. Saved hands get the same rule.
+function ungradedNote(item,frame,hero) {
+  const reason=String(item.reason ?? '');
+  const label=/^(High card|One pair|Two pair|Three of a kind|Straight|Flush|Full house|Four of a kind|Straight flush)\. /.exec(reason);
+  const size=/This is \d+ chips? (?:above|below) the nearest menu size of \d+\./.exec(reason);
+  const facts=[label?label[0].trim():'',
+    hero?'Not graded. Riverlab has no solver values for this decision.':
+      'The bot used its backup rule here. This is not a solver strategy.',
+    size?size[0]:'',
+    reason.includes('No possible opponent hand can win outright.')?'No possible opponent hand can win outright.':'',
+    frame?.call?`Calling costs ${frame.call} into ${frame.pot}. Break-even equity without future bets is ${
+      priceDigits(100*frame.call/(frame.pot+frame.call))}%.`:''];
+  return {...item,source:hero?'Not graded':'Backup rule',mix:null,text:facts.filter(Boolean).join(' ')};
+}
+
 function displayNote(item,frame,hero,reveal) {
+  if (item.source==='Equity fallback') return ungradedNote(item,frame,hero);
   // A damaged strategy should not prevent reviewing a sound chip history.
   const entries=Object.entries(item.mix || {});
   const recorded=entries.length>0;
   const trusted=frame && recorded && validReviewMix(entries,frame) &&
     (hero || (reveal && item.mix[item.action]>0));
-  const phrase=/(The reference|The fallback rule) uses this action (?:&[lg]t;)?\d+(?:\.\d+)?% of the time\.$/;
+  const phrase=/(The reference) uses this action (?:&[lg]t;)?\d+(?:\.\d+)?% of the time\.$/;
   let text=reviewReason(item.reason,frame);
   if (!trusted && (recorded || phrase.test(text)))
     return {...item,mix:null,text:'The saved strategy does not match this decision. Frequencies are unavailable.'};

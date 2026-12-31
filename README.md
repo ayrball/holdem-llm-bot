@@ -51,7 +51,8 @@ The bot can fold, call or raise to 2.5 times the bet. It rounds to the nearest c
 This estimate uses the actual price. It gives no solver grade for the custom bet.
 After a custom size, the bot can use a regular bet or raise when a shove would cost over twice the pot.
 On the river, the bot checks every possible opponent hand before folding. It never folds a guaranteed win or tie.
-The app labels fallback estimates. A random-hand estimate ignores opponent tendencies and future bets.
+When no table or model covers a decision, the bot uses a backup rule. It compares its hand with a random hand.
+Hand review marks your own decisions of this kind as not graded. It never shows the backup rule's percentages.
 The fold predictors and Qwen estimates show learned behavior. They never set your grade.
 The 0.05 big blind and 5% review cutoffs are practice settings. They cannot certify an action as correct.
 The bet box uses your total for this betting round. The preview shows the extra chips and remaining stack.
