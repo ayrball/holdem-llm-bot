@@ -63,6 +63,21 @@ V1G = Menu(
 
 MENUS = {"v1g": V1G}
 
+# Opening sequence -> pot in chips for an IP half-pot bet after check.
+HALF_POT_LINES = {
+    ("raise:200", "call"): 400,
+    ("raise:250", "call"): 500,
+    ("raise:250", "raise:875", "call"): 1750,
+}
+
+
+def half_pot_raise(history):
+    tokens = tuple(item.token for item in history)
+    pot = HALF_POT_LINES.get(tokens[:-2])
+    if pot and tokens[-2:] == ("check", f"bet:{pot // 2}"):
+        return engine_amount(1.25 * pot)
+    return None
+
 
 @dataclass(frozen=True)
 class TreeAction:
@@ -109,6 +124,11 @@ class TreeState:
     @property
     def pot(self) -> float:
         return self.put[0] + self.put[1]
+
+    def is_allin(self, action: TreeAction) -> bool:
+        """Test the solver stack limit before converting a size to integer chips."""
+        maximum = self.street_bet[self.to_act] + self.stack(self.to_act)
+        return action.kind in ("bet", "raise") and abs(action.to - maximum) <= EPS
 
     def legal(self, menu: Menu) -> list[TreeAction]:
         me, opp = self.to_act, 1 - self.to_act

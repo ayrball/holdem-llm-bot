@@ -10,7 +10,9 @@ import json
 from dataclasses import dataclass
 from pathlib import Path
 
+from engine.actions import IllegalAction, parse_action
 from engine.cards import RANKS
+from engine.menus import engine_amount
 
 ROOT = Path(__file__).resolve().parent.parent
 TREE_FILE = ROOT / "oracle" / "preflop" / "hu200bb_tree.json"
@@ -35,10 +37,9 @@ class PreflopNode:
         out = []
         for a in self.actions:
             k = a["kind"]
-            if k == "jam":
-                out.append("allin")
-            elif k == "raise":
-                out.append(f"raise:{round(a['to'] * 100)}")
+            if k in ("jam", "raise"):
+                kind = "allin" if k == "jam" else k
+                out.append(f"{kind}:{engine_amount(a['to'] * 100)}")
             else:
                 out.append(k)
         return out
@@ -49,7 +50,7 @@ class PreflopTree:
         d = json.loads(Path(path).read_text(encoding="utf-8"))
         self.config = d["config"]
         self._nodes = {tuple(n["path"]): n for n in d["nodes"]}
-        self._exports = {tuple(e["path"]): e for e in d["flop_exports"].values() if not e.get("error")}
+        self._exports = {tuple(e["path"]): e for e in d["flop_exports"].values() if not e.get("error") and e["eff_stack_bb"] > 0}
 
     def node(self, path: tuple[int, ...]) -> PreflopNode | None:
         n = self._nodes.get(tuple(path))
@@ -64,28 +65,31 @@ class PreflopTree:
             node = self.node(tuple(path))
             if node is None:
                 return None
-            kind, _, amt = tok.partition(":")
-            idx = None
-            for i, a in enumerate(node.actions):
-                if kind == "fold" and a["kind"] == "fold":
-                    idx = i
-                elif kind == "call" and a["kind"] == "call":
-                    idx = i
-                elif kind == "allin" and a["kind"] == "jam":
-                    idx = i
-                elif kind == "raise" and a["kind"] == "raise" and round(a["to"] * 100) == int(amt):
-                    idx = i
-                elif kind == "raise" and a["kind"] == "jam" and round(a["to"] * 100) == int(amt):
-                    idx = i
-                if idx is not None:
-                    break
-            if idx is None:
+            try:
+                parse_action(tok)
+            except IllegalAction:
                 return None
-            path.append(idx)
+            choices = node.tokens()
+            if tok not in choices:
+                return None
+            path.append(choices.index(tok))
         return tuple(path)
 
+    def strategy_for(self, tokens: list[str], hole: tuple[str, str],
+                     legal: list[str] | tuple[str, ...]) -> dict[str, float | None] | None:
+        """Map engine tokens to probabilities. None marks an unsupported action or missing strategy."""
+        path = self.path_for(tokens)
+        if path is None:
+            return None
+        node = self.node(path)
+        probs = self.strategy(path, hole)
+        if node is None or probs is None:
+            return None
+        by_token = dict(zip(node.tokens(), probs, strict=True))
+        return {token: by_token.get(token) for token in legal}
+
     def strategy(self, path: tuple[int, ...], hole: tuple[str, str]) -> list[float] | None:
-        """Mixed strategy of the hand `hole` at `path` (one probability per node action)."""
+        """Mixed strategy of the hand `hole` at `path` (solver order only, use strategy_for for engine actions)."""
         n = self._nodes.get(tuple(path))
         if n is None or not n.get("strategy"):
             return None

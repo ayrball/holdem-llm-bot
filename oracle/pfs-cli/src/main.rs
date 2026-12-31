@@ -74,6 +74,8 @@ struct NodeOut {
     weights: Vec<f32>,
     /// strategy[action][hand]
     strategy: Vec<Vec<f32>>,
+    /// Chip EV for each action and hand, in the same order as strategy.
+    action_ev: Vec<Vec<f32>>,
     ev: Vec<f32>,
     equity: Vec<f32>,
     avg_equity: f32,
@@ -96,12 +98,33 @@ struct Response {
     build_ms: u128,
     alloc_ms: u128,
     solve_ms: u128,
+    /// The solver returned, possibly at the iteration limit.
+    completed: bool,
+    target_met: bool,
+    /// Compatibility flag for clients that require a usable result.
     solved: bool,
     exploitability: f32,
     exploitability_pct_pot: f32,
     target_exploitability: f32,
     max_iterations: u32,
     node: Option<NodeOut>,
+}
+
+impl Response {
+    fn record_result(&mut self, expl: f32, pot: i32) {
+        self.completed = true;
+        self.target_met = expl.is_finite() && expl <= self.target_exploitability;
+        self.solved = self.target_met;
+        self.exploitability = expl;
+        self.exploitability_pct_pot = 100.0 * expl / pot as f32;
+    }
+}
+
+fn action_rows(flat: &[f32], actions: usize, hands: usize) -> Result<Vec<Vec<f32>>, String> {
+    if hands == 0 || actions.checked_mul(hands) != Some(flat.len()) {
+        return Err("unexpected action/hand dimensions".into());
+    }
+    Ok(flat.chunks_exact(hands).map(<[f32]>::to_vec).collect())
 }
 
 fn parse_board(s: &str) -> Result<([Card; 3], Card, Card), String> {
@@ -188,6 +211,9 @@ fn run(req: &Request) -> Result<Response, String> {
         return Ok(resp);
     }
 
+    if !resp.target_exploitability.is_finite() || req.target_exploitability_pct < 0.0 {
+        return Err("target exploitability must be finite and nonnegative".into());
+    }
     let t1 = Instant::now();
     game.allocate_memory(req.compression);
     resp.alloc_ms = t1.elapsed().as_millis();
@@ -195,9 +221,7 @@ fn run(req: &Request) -> Result<Response, String> {
     let t2 = Instant::now();
     let expl = solve(&mut game, req.max_iterations, resp.target_exploitability, false);
     resp.solve_ms = t2.elapsed().as_millis();
-    resp.solved = true;
-    resp.exploitability = expl;
-    resp.exploitability_pct_pot = 100.0 * expl / req.starting_pot as f32;
+    resp.record_result(expl, req.starting_pot);
 
     game.back_to_root();
     if !req.history.is_empty() {
@@ -225,8 +249,8 @@ fn run(req: &Request) -> Result<Response, String> {
         node.avg_ev = compute_average(&ev, &weights);
         if req.include_hands {
             node.hands = holes_to_strings(hands)?;
-            let flat = game.strategy();
-            node.strategy = (0..actions.len()).map(|a| flat[a * n..(a + 1) * n].to_vec()).collect();
+            node.strategy = action_rows(&game.strategy(), actions.len(), n)?;
+            node.action_ev = action_rows(&game.expected_values_detail(player), actions.len(), n)?;
             node.weights = weights;
             node.equity = equity;
             node.ev = ev;
@@ -255,5 +279,41 @@ fn main() {
             println!("{}", serde_json::json!({"ok": false, "error": e}));
             std::process::exit(1);
         }
+    }
+}
+
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn completion_and_target_are_independent() {
+        let mut response = Response {
+            target_exploitability: 2.5,
+            max_iterations: 1,
+            ..Default::default()
+        };
+        assert!(!response.completed && !response.target_met && !response.solved);
+        for (expl, met) in [(3.0, false), (2.5, true), (2.0, true), (f32::NAN, false),
+                            (f32::NEG_INFINITY, false)] {
+            response.record_result(expl, 500);
+            assert!(response.completed);
+            assert_eq!(response.target_met, met);
+            assert_eq!(response.solved, met);
+        }
+    }
+
+    #[test]
+    fn action_values_align_with_strategy_and_hand_ev() {
+        let strategy = action_rows(&[0.25, 0.0, 1.0, 0.75, 1.0, 0.0], 2, 3).unwrap();
+        let values = action_rows(&[4., 5., 6., 8., 9., 10.], 2, 3).unwrap();
+        assert_eq!(values[1], [8., 9., 10.]);
+        for (hand, expected) in [7., 9., 6.].into_iter().enumerate() {
+            let ev: f32 = (0..2).map(|a| strategy[a][hand] * values[a][hand]).sum();
+            assert_eq!(ev, expected);
+        }
+        assert!(action_rows(&[1.], 2, 3).is_err());
+        assert!(action_rows(&[], 2, 0).is_err());
     }
 }

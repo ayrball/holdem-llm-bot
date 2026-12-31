@@ -99,16 +99,22 @@ def main() -> None:
     ap.add_argument("--target-gap", type=float, default=0.01)
     ap.add_argument("--port", type=int, default=3739)
     ap.add_argument("--cpu", action="store_true")
+    ap.add_argument("--out-dir", type=Path, default=OUT_DIR)
+    ap.add_argument("--limp", action="store_true", help="Include small blind calls in a separate preflop tree")
     args = ap.parse_args()
+    if args.limp and (args.out_dir.resolve() == OUT_DIR.resolve() or
+                      any(args.out_dir.glob("hu*bb*.json"))):
+        ap.error("Use a fresh --out-dir outside the active preflop tables for --limp")
+    out_dir = args.out_dir
 
     cfg = {
-        "positions": ["SB", "BB"], "stack": args.stack, "posts": [0.5, 1.0], "ante": 0.0, "limp": False,
+        "positions": ["SB", "BB"], "stack": args.stack, "posts": [0.5, 1.0], "ante": 0.0, "limp": args.limp,
         "open_raises": [args.open], "raise_mults": [args.threebet], "fourbet_mults": [args.fourbet],
         "max_raises": args.max_raises, "add_allin": True, "allin_threshold": 0.85,
         "rake_pct": 0.0, "rake_cap": 0.0, "no_flop_no_drop": True, "realization": args.realization,
     }
-    OUT_DIR.mkdir(parents=True, exist_ok=True)
-    srv = GTOpenServer(port=args.port, gpu=not args.cpu, log_path=OUT_DIR / "gto-server-preflop.log")
+    out_dir.mkdir(parents=True, exist_ok=True)
+    srv = GTOpenServer(port=args.port, gpu=not args.cpu, log_path=out_dir / "gto-server-preflop.log")
     srv.start()
     lab = PreflopLab(srv)
     try:
@@ -152,11 +158,11 @@ def main() -> None:
                     exports[",".join(map(str, pth))] = {"path": pth, "pot": v.get("pot"), "invested": v.get("invested"), **lab.export(pth)}
                 except RuntimeError as e:
                     exports[",".join(map(str, pth))] = {"path": pth, "error": str(e)[:300]}
-        tree_file = OUT_DIR / f"hu{int(args.stack)}bb_tree.json"
+        tree_file = out_dir / f"hu{int(args.stack)}bb_tree.json"
         tree_file.write_text(json.dumps({"config": cfg, "class_index": "pair r*13+r, suited hi*13+lo, offsuit lo*13+hi; ranks 2=0..A=12",
                                          "nodes": tree_nodes, "flop_exports": exports}), encoding="utf-8")
         print(f"preflop tree: {len(tree_nodes)} action nodes, {len(exports)} flop exports -> {tree_file}", file=sys.stderr)
-        path = OUT_DIR / f"hu{int(args.stack)}bb.json"
+        path = out_dir / f"hu{int(args.stack)}bb.json"
         path.write_text(json.dumps(out, indent=1), encoding="utf-8")
         print(json.dumps({"ok": True, "file": str(path), "solve_s": out["solve_s"], "status": out["status"],
                           "open_call": {k: out["export_open_call"].get(k) for k in ("pot_bb", "eff_stack_bb", "oop_pos", "ip_pos")},

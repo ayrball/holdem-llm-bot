@@ -1,8 +1,7 @@
 """Bundle the project files the Colab notebook needs into dist/holdem_colab.zip.
 
 Upload the zip to Google Drive (default: MyDrive/holdem-llm-bot/holdem_colab.zip).
-GTOpen is NOT included: the notebook clones it from GitHub, because the repository has no licence file
-and must not be redistributed.
+The notebook clones the pinned GTOpen revision separately. See NOTICE for licensing details.
 """
 from __future__ import annotations
 
@@ -14,7 +13,11 @@ INCLUDE = [
     "engine/*.py",
     "oracle/*.py",
     "oracle/preflop/*.json",
-    "tests/*.py",
+    "scripts/colab_run.py",
+    "tests/test_hand.py",
+    "tests/test_engine_basics.py",
+    "NOTICE",
+    "licenses/GTOpen-Apache-2.0.txt",
     "docs/STATUS.md",
 ]
 

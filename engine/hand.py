@@ -7,11 +7,13 @@ Tokens (section 2): fold, check, call, bet:<to>, raise:<to>, allin:<to>; <to> = 
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from secrets import token_hex
 
 from pokerkit import Automation, Mode, NoLimitTexasHoldem
 
+from .actions import IllegalAction, parse_action
 from .deal import Deal, draw_u
-from .menus import Menu, TreeAction, TreeState, engine_amount
+from .menus import V1G, Menu, TreeAction, TreeState, engine_amount, half_pot_raise
 
 SB, BB = 50, 100
 AUTOMATIONS = (
@@ -20,10 +22,6 @@ AUTOMATIONS = (
     Automation.RUNOUT_COUNT_SELECTION, Automation.HOLE_CARDS_SHOWING_OR_MUCKING,
 )
 STREET_NAMES = ("preflop", "flop", "turn", "river")
-
-
-class IllegalAction(ValueError):
-    pass
 
 
 @dataclass(frozen=True)
@@ -42,16 +40,18 @@ class HistoryItem:
     token: str          # real token (engine amounts)
     to: int             # street total after the action (0 for fold/check)
     add: int            # chips added by this action
-    tree_token: str | None  # menu-tree token if the action was on the tree, else None
+    tree_token: str | None  # rounded menu token, None outside the postflop tree
+    tree_to: float | None   # exact solver street total
+    pot_after: int          # before any payout
+    tree_pot_after: float | None
 
 
 @dataclass(frozen=True)
 class Snapshot:
     """What one seat may see. Never contains the opponent's hole cards."""
     hand_id: str
-    deal_key: str
     seat: int
-    hole_own: tuple[str, str]
+    hole_own: tuple[str, ...]
     board: tuple[str, ...]
     street: int
     pot: int
@@ -61,7 +61,7 @@ class Snapshot:
     history: tuple[HistoryItem, ...]
     legal: tuple[str, ...]
     bounds: Bounds
-    rng_u: float
+    over: bool
 
 
 @dataclass
@@ -69,10 +69,12 @@ class Hand:
     deal: Deal
     stack_chips: int
     menu: Menu
-    hand_id: str = "h"
+    hand_id: str = "h"  # controller identifier, never sent to players
     history: list[HistoryItem] = field(default_factory=list)
+    action_key: str = field(default_factory=lambda: token_hex(32), repr=False, kw_only=True)
 
     def __post_init__(self) -> None:
+        self._player_ids = (token_hex(16), token_hex(16))
         st = NoLimitTexasHoldem.create_state(AUTOMATIONS, True, 0, (SB, BB), BB, (self.stack_chips, self.stack_chips), 2,
                                              mode=Mode.TOURNAMENT)
         h0, h1 = self.deal.hole
@@ -95,7 +97,7 @@ class Hand:
             self._on_new_street(nxt)
 
     def _on_new_street(self, street: int) -> None:
-        if self.off_tree:
+        if self.off_tree or (street == 1 and min(self.state.stacks) == 0):
             return
         if street == 1:
             pot = self.state.total_pot_amount
@@ -184,8 +186,28 @@ class Hand:
         tree_acts = self._menu_tree_actions()
         if self.street == 0:
             tos = self._preflop_menu_tos()
-        elif tree_acts is not None:
-            tos = [engine_amount(t.to) for t in tree_acts if t.kind in ("bet", "raise")]
+        elif tree_acts is not None and self.tree is not None:
+            # Earlier streets round separately. A solver shove always commits
+            # the actual remaining chips, even if its rounded total differs.
+            tos = [bd.agg_max_to if self.tree.is_allin(t) else engine_amount(t.to)
+                   for t in tree_acts if t.kind in ("bet", "raise")]
+        elif (self.street == 1 and self.actor == 0 and self.stack_chips == 20000
+              and self.menu.menu_id == "v1g" and self.off_tree
+              and (target := half_pot_raise(self.history)) is not None):
+            # Keep the real wager and off-tree flag. Offer a normal raise
+            # instead of forcing every aggressive response to be a shove.
+            tos = [target]
+        elif self.off_tree and self.menu == V1G and bd.agg_max_to - self.state.bets[self.actor] > 2 * self.state.total_pot_amount:
+            # A custom action removed the solver menu. Keep a normal bet or
+            # raise in the playable menu without pretending it has solver EV.
+            pot = self.state.total_pot_amount
+            if bd.call_add:
+                target = engine_amount(2.5 * self.state.bets[1-self.actor])
+                limit = self.state.bets[self.actor] + (3 * pot) // 2
+                target = min(target, limit)
+            else:
+                target = engine_amount(pot * .66)
+            tos = [max(bd.agg_min_to, target)]
         else:
             tos = []
         aggs = []
@@ -205,16 +227,19 @@ class Hand:
         return "/".join(h.token for h in self.history)
 
     def rng_u(self) -> float:
-        return draw_u(self.deal.deal_key, self.canon_prefix())
+        return draw_u(self.action_key, self.canon_prefix())
 
     def snapshot(self, seat: int) -> Snapshot:
         st = self.state
-        hole = tuple(repr(c).strip("[]") for c in st.hole_cards[seat])
+        if seat not in (0, 1):
+            raise ValueError("invalid seat")
+        acting = self.actor == seat and not self.over
         return Snapshot(
-            hand_id=self.hand_id, deal_key=self.deal.deal_key, seat=seat, hole_own=(hole[0], hole[1]),
+            hand_id=self._player_ids[seat], seat=seat, hole_own=() if self.over else self.deal.hole[seat],
             board=self.board, street=self.street, pot=st.total_pot_amount, stacks=tuple(st.stacks), bets=tuple(st.bets),
             stack_chips=self.stack_chips, history=tuple(self.history),
-            legal=tuple(self.legal()) if self.actor == seat else (), bounds=self.bounds(), rng_u=self.rng_u(),
+            legal=tuple(self.legal()) if acting else (), over=self.over,
+            bounds=self.bounds() if acting else Bounds(False, False, 0, None, None),
         )
 
     # ------------------------------------------------------------------ actions
@@ -225,66 +250,65 @@ class Hand:
         st = self.state
         seat, street = self.actor, self.street
         before = st.bets[seat]
-        kind, _, amt = token.partition(":")
+        kind, to = parse_action(token)
+        pot_before = st.total_pot_amount
         tree_acts = self._menu_tree_actions()
-        to = 0
         try:
             if kind == "fold":
                 if not st.can_fold():
                     raise IllegalAction("fold is not legal here (free check)")
                 add = 0
                 st.fold()
-                real = "fold"
             elif kind in ("check", "call"):
                 if not st.can_check_or_call():
                     raise IllegalAction(f"{kind} is not legal")
                 add = st.checking_or_calling_amount
                 if (kind == "check") != (add == 0):
                     raise IllegalAction(f"{kind} is not legal here")
+                to = before + add
                 st.check_or_call()
-                real = kind
-            elif kind in ("bet", "raise", "allin"):
+            else:  # parse_action permits only sized bets, raises and all-ins here
                 if not st.can_complete_bet_or_raise_to():
                     raise IllegalAction(f"{kind} is not legal here")
                 lo, hi = st.min_completion_betting_or_raising_to_amount, st.max_completion_betting_or_raising_to_amount
-                to = hi if kind == "allin" else int(amt)
+                expected = "allin" if to == hi else self._agg_kind()
+                if kind != expected:
+                    raise IllegalAction(f"expected {expected} for total {to}")
                 if not lo <= to <= hi:
                     raise IllegalAction(f"{kind} to {to} outside [{lo}, {hi}]")
                 add = to - before
                 st.complete_bet_or_raise_to(to)
-                real = "allin" if to == hi else ("raise" if street == 0 or kind == "raise" else "bet")
-                real = f"{real}:{to}"
-            else:
-                raise IllegalAction(f"unknown token {token!r}")
         except IllegalAction:
             raise
         except ValueError as e:
             raise IllegalAction(str(e)) from e
 
-        tree_token = None
+        match = None
         if tree_acts is not None and self.tree is not None:
-            match = _match_tree(tree_acts, kind, to if kind in ("bet", "raise", "allin") else None)
+            match = _match_tree(self.tree, tree_acts, kind, to)
             if match is None:
                 self.off_tree, self.tree = True, None
             else:
-                tree_token = match.token
                 self.tree = self.tree.apply(match)
-        item = HistoryItem(street=street, seat=seat, token=real, to=to, add=add, tree_token=tree_token)
+        item = HistoryItem(
+            street=street, seat=seat, token=token, to=to, add=add,
+            tree_token=match.token if match else None, tree_to=match.to if match else None,
+            pot_after=pot_before + add, tree_pot_after=self.tree.pot if match and self.tree else None,
+        )
         self.history.append(item)
         self._deal_pending_boards()
         return item
 
 
-def _match_tree(acts: list[TreeAction], kind: str, to: int | None) -> TreeAction | None:
-    if kind in ("fold", "check", "call"):
-        for a in acts:
-            if a.kind == kind:
-                return a
-        return None
-    aggs = [a for a in acts if a.kind in ("bet", "raise")]
-    if kind == "allin":
-        return max(aggs, key=lambda a: a.to) if aggs and to is not None and any(engine_amount(a.to) >= to for a in aggs) else None
-    for a in aggs:
-        if engine_amount(a.to) == to:
-            return a
+def _match_tree(state: TreeState, acts: list[TreeAction], kind: str, to: int) -> TreeAction | None:
+    for action in acts:
+        if state.is_allin(action):
+            # PokerKit already verified that an all-in uses the real stack.
+            if kind == "allin":
+                return action
+            continue
+        if action.kind != kind:
+            continue
+        if kind in ("fold", "check", "call") or engine_amount(action.to) == to:
+            return action
     return None

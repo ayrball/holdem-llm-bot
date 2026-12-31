@@ -21,135 +21,108 @@ CELLS = [
     md("""
 # Heads-up flop precompute on a Colab GPU
 
-Solves canonical flops with GTOpen's CUDA solver and writes sampled node dumps (every hand's strategy, EV and
-equity at up to 600 nodes per flop) to Google Drive. The run is **resumable**: if Colab disconnects, run the
-cells again from the top and finished flops are skipped.
+1. Select a GPU runtime.
+2. Run `python scripts/pack_for_colab.py` on your PC.
+3. Upload `dist/holdem_colab.zip` to `MyDrive/holdem-llm-bot/`.
+4. Run the cells in order. After a disconnect, start from the top.
 
-**Before you start**
-1. Runtime > Change runtime type > GPU (L4, A100 or RTX PRO 6000).
-2. On your PC run `python scripts/pack_for_colab.py` and upload `dist/holdem_colab.zip` to
-   `MyDrive/holdem-llm-bot/` in Google Drive.
-
-**Budget and limits (Google AI Pro, reported figures)**
-- About 200 compute units a month. Burn per hour: L4 about 1.7, A100 40GB about 5.4, A100 80GB about 7.5,
-  RTX PRO 6000 about 8.7. A precompute of 100 flops takes roughly 30 to 60 minutes.
-- No background execution on AI Pro: keep this browser tab open. Idle runtimes still burn units, so use
-  Runtime > Disconnect and delete runtime when finished.
-
-**Licence**: GTOpen (github.com/MatthewPDingle/GTOpen) has no licence file. This notebook clones it from
-GitHub for local use; do not copy or share the built binaries.
+The notebook saves sampled solver decisions to Drive. Use a separate output folder for changed settings.
+Use only one writer per folder. Check your Colab compute balance before starting.
 """),
-    md("## 1. GPU and Drive"),
+    md("## 1. Check the GPU and mount Drive"),
     code("""
-!nvidia-smi --query-gpu=name,memory.total,driver_version --format=csv
+import os
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+import zipfile
 from google.colab import drive
-drive.mount('/content/drive')
-"""),
-    md("## 2. Settings"),
-    code("""
-import os, subprocess
-DRIVE_DIR = '/content/drive/MyDrive/holdem-llm-bot'   # holds holdem_colab.zip; outputs go below it
-POT_TYPE  = 'srp200_lab'     # srp200_lab | 3bp200_lab
-MENU      = 'auto'           # auto picks by VRAM: v1g (16 GB), v1g_r50100 (24 GB), v2mid (40 GB), v2nodonk (80 GB)
-FLOPS     = '100'            # a number (deterministic weighted sample) or 'all' (1,755 flops)
-MAX_NODES = 600              # sampled decision nodes dumped per flop
-GTOPEN_COMMIT = 'b69ea07'
 
-vram_gb = int(subprocess.check_output(['nvidia-smi', '--query-gpu=memory.total', '--format=csv,noheader,nounits'],
-                                      text=True).split()[0]) / 1024
-if MENU == 'auto':
-    MENU = 'v2nodonk' if vram_gb >= 75 else 'v2mid' if vram_gb >= 38 else 'v1g_r50100' if vram_gb >= 22 else 'v1g'
-OUT_ROOT = f'{DRIVE_DIR}/precompute'
-print(f'GPU memory {vram_gb:.0f} GB -> menu {MENU}; output {OUT_ROOT}/{POT_TYPE}/{MENU}')
+def checked(*args, **kwargs):
+    return subprocess.run(args, check=True, **kwargs)
+
+gpu = checked("nvidia-smi", "--query-gpu=name,memory.total,driver_version",
+              "--format=csv,noheader", capture_output=True, text=True).stdout.strip()
+if not gpu or "no devices" in gpu.lower():
+    raise RuntimeError("Select a GPU runtime")
+print(gpu)
+drive.mount("/content/drive")
 """),
-    md("## 3. Project files from Drive"),
+    md("## 2. Select the pot and the engine menu"),
     code("""
-!rm -rf /content/holdem && mkdir -p /content/holdem
-!cd /content/holdem && unzip -q "$DRIVE_DIR/holdem_colab.zip" && ls
-!pip -q install pokerkit==0.7.7 requests numpy psutil pytest
+DRIVE_DIR = Path("/content/drive/MyDrive/holdem-llm-bot")
+POT_TYPE = "srp200_lab"  # or 3bp200_lab
+MENU = "v1g"
+FLOPS = "100"  # or "all"
+MAX_NODES = 600
+OUT_ROOT = DRIVE_DIR / "precompute-v2"
+if MENU != "v1g":
+    raise ValueError("The engine requires v1g")
+"""),
+    md("## 3. Extract the project and install dependencies"),
+    code("""
+WORK = Path(tempfile.mkdtemp(dir="/content"))
+PROJECT = WORK / "holdem"
+with zipfile.ZipFile(DRIVE_DIR / "holdem_colab.zip") as archive:
+    archive.extractall(PROJECT)
+checked(sys.executable, "-m", "pip", "install", "-q", "pokerkit==0.7.7", "requests", "numpy", "psutil", "pytest")
 """),
     md("""
 ## 4. Build GTOpen with CUDA
 
-Takes about 5 minutes the first time. The built binaries are cached in Drive and reused on later runs if the
-commit matches. The pip NVRTC runtime is installed as a fallback in case the image's CUDA libraries are missing.
+This cell builds the pinned revision in the runtime. The upstream Apache 2.0 license followed this revision.
+See `NOTICE` and `licenses/GTOpen-Apache-2.0.txt` in the project.
 """),
     code("""
-import os
-os.environ['DRIVE_DIR'] = DRIVE_DIR
-os.environ['GTOPEN_COMMIT'] = GTOPEN_COMMIT
-os.environ['GTOPEN_DIR'] = '/content/GTOpen'
-os.environ['PATH'] = os.path.expanduser('~/.cargo/bin') + ':' + os.environ['PATH']
-"""),
-    code("""
-%%bash
-set -e
-CACHE="$DRIVE_DIR/gtopen-bin-$GTOPEN_COMMIT"
-if [ ! -d /content/GTOpen ]; then
-  git clone -q https://github.com/MatthewPDingle/GTOpen.git /content/GTOpen
+GTOPEN_COMMIT = "b69ea07c79884fc598757dc45c712e73976db810"
+solver = WORK / "GTOpen"
+os.environ["GTOPEN_DIR"] = str(solver)
+os.environ["PATH"] = str(Path.home() / ".cargo/bin") + os.pathsep + os.environ["PATH"]
+if not solver.exists():
+    checked("git", "clone", "-q", "https://github.com/MatthewPDingle/GTOpen.git", solver)
+checked("git", "checkout", "--detach", GTOPEN_COMMIT, cwd=solver)
+checked(sys.executable, "-m", "pip", "install", "-q", "--target", ".cuda-nvrtc",
+        "nvidia-cuda-nvrtc-cu12", cwd=solver)
+checked("bash", "-c", '''
+set -euo pipefail
+if ! command -v cargo >/dev/null; then
+    curl -fsSL https://sh.rustup.rs -o rustup-init.sh
+    sh rustup-init.sh -y -q --profile minimal
 fi
-cd /content/GTOpen && git checkout -q "$GTOPEN_COMMIT"
-pip -q install --target .cuda-nvrtc nvidia-cuda-nvrtc-cu12
-mkdir -p target/release
-if [ -x "$CACHE/gto-server" ] && [ -x "$CACHE/solve-cli" ]; then
-  cp "$CACHE/gto-server" "$CACHE/solve-cli" target/release/ && echo "using cached binaries"
-else
-  command -v cargo >/dev/null || (curl -sSf https://sh.rustup.rs | sh -s -- -y -q --profile minimal)
-  source "$HOME/.cargo/env"
-  cargo build -q --release -p server --features gpu
-  cargo build -q --release -p solver --features gpu --bin solve-cli
-  mkdir -p "$CACHE" && cp target/release/gto-server target/release/solve-cli "$CACHE/"
-  echo "built and cached"
-fi
-ls -la target/release/gto-server target/release/solve-cli
-"""),
-    md("## 5. Smoke test: engine tests, then one flop on the GPU"),
-    code("""
-!cd /content/holdem && python -m pytest tests -q -k "not gtopen" 2>&1 | tail -3
-!cd /content/holdem && python oracle/precompute.py --pot-type $POT_TYPE --menu $MENU --flops 1 --max-nodes 50 \\
-    --out-root /content/smoke --port 3750 2>&1 | grep -v '^tree:'
+cargo build --release -p server --features gpu
+cargo build --release -p solver --features gpu --bin solve-cli
+''', cwd=solver)
 """),
     md("""
-## 6. Precompute (re-run this cell after a disconnect; finished flops are skipped)
+## 5. Run engine tests, check one GPU decision, then start the batch
 
-The first line of output shows how many flops are already done. Check that every row says `gpu=True`; `gpu=False`
-means the tree did not fit and the solve fell back to the CPU, which is about 40 times slower. Stop the cell
-and choose a smaller menu in step 2 if that happens.
+Each attempt uses a fresh smoke folder. The check compares root actions with V1G.
+It checks one hand for valid probabilities and consistent expected values.
+The summary counts only new or replaced results from this batch. It excludes skipped boards.
 """),
     code("""
-!cd /content/holdem && python oracle/precompute.py --pot-type $POT_TYPE --menu $MENU --flops $FLOPS \\
-    --max-nodes $MAX_NODES --turn-cards 3 --river-cards 2 --port 3751 --out-root "$OUT_ROOT" 2>&1 | grep -v '^tree:'
-"""),
-    md("## 7. Summary"),
-    code("""
-import json, statistics, pathlib
-d = pathlib.Path(OUT_ROOT) / POT_TYPE / MENU
-rows = [json.loads(l) for l in (d / 'manifest.jsonl').read_text().splitlines() if l.strip()]
-print(f'{len(rows)} flops in {d}')
-print('all on GPU:', all(r['gpu'] for r in rows))
-print('solve s p50 %.1f max %.1f | exploitability p50 %.3f%% max %.3f%%' % (
-    statistics.median(r['solve_s'] for r in rows), max(r['solve_s'] for r in rows),
-    statistics.median(r['exploitability_pct_pot'] for r in rows), max(r['exploitability_pct_pot'] for r in rows)))
-print('hand rows:', sum(r['dump_hand_rows'] for r in rows))
+checked(sys.executable, "-m", "pytest", "-q", "tests/test_engine_basics.py", "tests/test_hand.py", cwd=PROJECT)
+checked(sys.executable, "-m", "scripts.colab_run", POT_TYPE, MENU, FLOPS, str(MAX_NODES), OUT_ROOT, cwd=PROJECT)
 """),
     md("""
-## 8. When finished
+## 6. Finish
 
-Runtime > Disconnect and delete runtime, so idle time does not burn compute units. The dumps stay in Drive;
-download the `precompute/<pot type>/<menu>/` folder into `E:\\projects\\holdem-llm-bot\\data\\precompute\\` to use
-them locally.
+Select **Runtime > Disconnect and delete runtime**.
+Drive keeps the dumps under `precompute-v2/<pot type>/<menu>/`.
 """),
 ]
 
 
 def main() -> None:
-    nb = {"cells": CELLS, "metadata": {"accelerator": "GPU", "colab": {"provenance": [], "gpuType": "L4"},
-                                        "kernelspec": {"display_name": "Python 3", "name": "python3"},
-                                        "language_info": {"name": "python"}},
+    cells = [dict(cell, id=f"colab-{i:02}") for i, cell in enumerate(CELLS)]
+    nb = {"cells": cells, "metadata": {"accelerator": "GPU", "colab": {"provenance": [], "gpuType": "L4"},
+                                      "kernelspec": {"display_name": "Python 3", "name": "python3"},
+                                      "language_info": {"name": "python"}},
           "nbformat": 4, "nbformat_minor": 5}
     OUT.parent.mkdir(parents=True, exist_ok=True)
-    OUT.write_text(json.dumps(nb, indent=1), encoding="utf-8")
-    print("wrote", OUT, len(CELLS), "cells")
+    OUT.write_text(json.dumps(nb, indent=1) + "\n", encoding="utf-8", newline="\n")
+    print("wrote", OUT, len(cells), "cells")
 
 
 if __name__ == "__main__":

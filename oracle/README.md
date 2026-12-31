@@ -55,18 +55,21 @@ Bet-size string grammar is postflop-solver's: `%` of pot, `x` previous bet (rais
   "root_actions": ["Check", "Bet(165)", "Bet(375)"],
   "memory_bytes": 45660000000, "memory_bytes_compressed": 23120000000, "compression": true,
   "build_ms": 211, "alloc_ms": 900, "solve_ms": 123456,
-  "solved": true, "exploitability": 2.3, "exploitability_pct_pot": 0.46, "target_exploitability": 2.5,
+  "completed": true, "target_met": true, "solved": true, "exploitability": 2.3, "exploitability_pct_pot": 0.46, "target_exploitability": 2.5,
   "node": {
     "player": 0, "is_terminal": false, "is_chance": false,
     "actions": ["Check", "Bet(165)", "Bet(375)"], "total_bet": [0, 0],
     "hands": ["5c4c", ...],            // private cards of the acting player, solver order
     "weights": [...],                  // normalised reach weights per hand
     "strategy": [[...], [...], [...]], // strategy[action][hand]
+    "action_ev": [[...], [...], [...]], // chips by action then hand
     "ev": [...], "equity": [...],      // per hand, in chips and [0,1]
     "avg_equity": 0.53, "avg_ev": 91.9
   }
 }
 ```
+
+A completed solve can miss the target. Check `target_met` before using action values. The compatibility field `solved` follows `target_met`.
 
 Validated against the solver's README example (`Td9d6hQc`, pot 200, stack 900, sizes
 `60%, e, a` / `2.5x`): identical root actions, hand ordering and hand counts; solve 172 ms on
@@ -103,17 +106,14 @@ Spot files live in `oracle/spike/gpu/`; the runner is `oracle/spike/gpu_spike.py
 f32 arenas and needs roughly twice the arena size in VRAM (staging + arenas), which on the 16 GB card
 means trees of about 1.5M nodes at single-raised-pot range sizes. Results are in `docs/spike/RESULTS.md`.
 
-**Licence caveat**: the GTOpen repository has no LICENSE file as of the pinned commit. Without a
-licence the code is all-rights-reserved by default; local evaluation is one thing, redistribution or
-bundling is another. Before GTOpen becomes a dependency, ask the author for a licence (open an issue)
-or treat it as a benchmark reference only.
+See [NOTICE](../NOTICE) for the runtime pin and the separate license source.
 
 ### Python tooling around GTOpen (2026-10-16)
 
 | File | Purpose |
 |---|---|
 | `gtopen_client.py` | Starts `gto-server.exe` (GPU), builds a spot (`POST /api/spot`), solves (`/api/solve` + `/api/status` polling), fetches node views (`/api/node`) and dumps a sampled tree as JSON Lines (`.jsonl.gz`). Menus: `v1g` (chosen), `v1g_r50100`, `v1_full`. `--gpu-mem-mb` overrides the server's conservative VRAM estimate; `--no-solve` prints tree size and VRAM estimate only. |
-| `precompute.py` | Overnight flop precompute: canonical flops from `solve-cli flops <n|all>`, one GPU solve + node dump per flop, resumable manifest under `data/precompute/<pot_type>/<menu>/`. Pot types `srp200_lab` / `3bp200_lab` use the Preflop-Lab ranges (weights below 0.05 pruned); `srp200` / `3bp200` / `srp100` use the spike's placeholder ranges. Pilot: about 19 s wall per flop. |
+| `precompute.py` | Overnight flop precompute: canonical flops from `solve-cli flops <n|all>`, one GPU solve + node dump per flop, resumable manifest under `data/precompute-v2/<pot_type>/<menu>/`. Pot types `srp200_lab` / `3bp200_lab` use the Preflop-Lab ranges (weights below 0.05 pruned by default, use --range-cutoff 0 to retain all); `srp200` / `3bp200` / `srp100` use the spike's placeholder ranges. Pilot: about 19 s wall per flop. |
 | `gtopen_preflop.py` | Heads-up preflop solve in GTOpen's Preflop Lab and export of the flop-node ranges for the open-call and 3-bet-call lines to `preflop/hu200bb.json`. |
 | `spike/gpu_spike.py` | CLI-based GPU batch benchmark (`solve-cli batch`) used for the timing tables in `docs/spike/RESULTS.md`. |
 

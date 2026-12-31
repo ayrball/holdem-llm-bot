@@ -4,3 +4,9 @@ See licenses/GTOpen-Apache-2.0.txt. The files in oracle/preflop/ are output from
 
 oracle/pfs-cli links b-inary/postflop-solver (https://github.com/b-inary/postflop-solver) and is
 licensed AGPL-3.0-or-later.
+
+GTOpen runtime and archive reference: b69ea07c79884fc598757dc45c712e73976db810
+GTOpen LICENSE source: 46eb2094f1ec410a3f951e06ee30dcb1bc2ce8e7 (later revision)
+The runtime pin predates the LICENSE file. The later revision also changes server code.
+The V1G tests use extracts of GTOpen output from 9c5d3h, 200bb Lab ranges.
+postflop-solver source: 9d1509fe5077d019825f833eed04b16d342dfda1

@@ -14,7 +14,12 @@ Usage (test):
 from __future__ import annotations
 
 import argparse
+import gzip
+import hashlib
 import json
+import math
+import re
+import socket
 import os
 import subprocess
 import sys
@@ -22,6 +27,7 @@ import time
 from collections import deque
 from pathlib import Path
 
+import psutil
 import requests
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -86,6 +92,31 @@ BTN_OPEN = "22+, A2s+, A2o+, K2s+, K2o+, Q2s+, Q4o+, J2s+, J7o+, T2s+, T7o+, 92s
 BB_CALL = "TT-22, ATs-A2s, AJo-A2o, KQs-K2s, KQo-K5o, Q4s+, Q8o+, J6s+, J8o+, T6s+, T8o+, 96s+, 98o, 85s+, 75s+, 64s+, 54s"
 
 
+def spot_request(board, range_oop, range_ip, pot, stack, menu):
+    return {"board": board, "range_oop": range_oop, "range_ip": range_ip,
+            "starting_pot": pot, "effective_stack": stack, "rake_pct": 0.0,
+            "rake_cap": 0.0, **MENUS[menu]}
+
+
+def check_solution(st: dict, target: float, gpu: bool) -> None:
+    if st.get("state") != "done" or st.get("error"):
+        raise RuntimeError(f"solve {st.get('state')}: {st.get('error')}")
+    if gpu and st.get("gpu") is not True:
+        raise RuntimeError(f"GPU required: {st.get('gpu_note', '')}")
+    value = st.get("exploit_pct")
+    if (type(value) not in (int, float) or not math.isfinite(value)
+            or not 0 <= value <= target or not math.isfinite(target)
+            or type(st.get("iteration")) is not int or st["iteration"] <= 0):
+        raise RuntimeError(f"invalid solve result: {value}% (target {target}%)")
+
+
+def verify_export(st: dict, request: dict, result: dict | None = None) -> None:
+    if st.get("spot_request") != request or (st.get("tree") or {}).get("board") != request["board"]:
+        raise RuntimeError("server board or configuration changed")
+    if result is not None and st != result:
+        raise RuntimeError("solve changed during export")
+
+
 class GTOpenServer:
     """Owns a gto-server subprocess."""
 
@@ -98,8 +129,13 @@ class GTOpenServer:
         self.log_path = log_path
 
     def start(self, timeout: float = 60.0) -> None:
-        if self._alive():
-            return
+        if not 1 <= self.port <= 65535:
+            raise ValueError("invalid server port")
+        with socket.socket() as probe:
+            try:
+                probe.bind(("127.0.0.1", self.port))
+            except OSError as exc:
+                raise RuntimeError(f"port {self.port} unavailable, select another --port") from exc
         env = dict(os.environ)
         if NVRTC_BIN.exists():
             var = "PATH" if os.name == "nt" else "LD_LIBRARY_PATH"
@@ -108,56 +144,89 @@ class GTOpenServer:
         env["PORT"] = str(self.port)
         if self.gpu_mem_mb:
             env["SOLVER_GPU_MEM_MB"] = str(self.gpu_mem_mb)
-        log = open(self.log_path, "a", encoding="utf-8") if self.log_path else subprocess.DEVNULL
-        self.proc = subprocess.Popen([str(SERVER_EXE)], cwd=GTOPEN, env=env, stdout=log, stderr=subprocess.STDOUT)
-        t0 = time.time()
-        while time.time() - t0 < timeout:
-            if self._alive():
-                return
-            if self.proc.poll() is not None:
-                raise RuntimeError(f"gto-server exited with {self.proc.returncode}; see {self.log_path}")
-            time.sleep(0.25)
-        raise RuntimeError("gto-server did not come up")
-
-    def _alive(self) -> bool:
+        if self.log_path:
+            self.log_path.parent.mkdir(parents=True, exist_ok=True)
+        log = self.log_path.open("a", encoding="utf-8") if self.log_path else None
         try:
-            return requests.get(self.base + "/api/status", timeout=2).status_code == 200
-        except requests.RequestException:
-            return False
+            self.proc = subprocess.Popen([str(SERVER_EXE)], cwd=GTOPEN, env=env,
+                                         stdout=log or subprocess.DEVNULL, stderr=subprocess.STDOUT)
+        finally:
+            if log:
+                log.close()
+        self.http = requests.Session()
+        self.http.trust_env = False
+        try:
+            deadline = time.monotonic() + timeout
+            child = psutil.Process(self.proc.pid)
+            while time.monotonic() < deadline:
+                self._check_process()
+                # Another worker can win the bind after the port probe.
+                if any(c.status == psutil.CONN_LISTEN and c.laddr == ("127.0.0.1", self.port)
+                       for c in child.net_connections(kind="tcp4")):
+                    self.status()
+                    return
+                time.sleep(0.25)
+            raise RuntimeError("gto-server did not come up")
+        except BaseException:
+            self.stop()
+            raise
+
+    def _check_process(self) -> None:
+        if not self.proc or self.proc.poll() is not None:
+            raise RuntimeError(f"gto-server exited, see {self.log_path}")
 
     def stop(self) -> None:
+        if self.proc:
+            self.http.close()
         if self.proc and self.proc.poll() is None:
             self.proc.kill()
             self.proc.wait(timeout=10)
 
     # --- API ---------------------------------------------------------------
     def _post(self, path: str, body: dict, timeout: float = 600) -> dict:
-        r = requests.post(self.base + path, json=body, timeout=timeout)
+        self._check_process()
+        r = self.http.post(self.base + path, json=body, timeout=timeout)
         if r.status_code != 200:
             raise RuntimeError(f"{path} -> {r.status_code}: {r.text[:500]}")
         return r.json()
 
     def status(self) -> dict:
-        return requests.get(self.base + "/api/status", timeout=30).json()
+        self._check_process()
+        response = self.http.get(self.base + "/api/status", timeout=30)
+        response.raise_for_status()
+        return response.json()
 
     def build_spot(self, board: str, range_oop: str, range_ip: str, pot: float, stack: float, menu: str = "v1g") -> dict:
-        m = MENUS[menu]
-        body = {"board": board, "range_oop": range_oop, "range_ip": range_ip, "starting_pot": pot, "effective_stack": stack,
-                "rake_pct": 0.0, "rake_cap": 0.0, "allin_threshold": m["allin_threshold"], "add_allin": m["add_allin"],
-                "max_raises": m["max_raises"], "oop": m["oop"], "ip": m["ip"]}
-        return self._post("/api/spot", body)
+        self.request = spot_request(board, range_oop, range_ip, pot, stack, menu)
+        info = self._post("/api/spot", self.request)
+        ready = self.status()
+        verify_export(ready, self.request)
+        if ready["state"] != "ready" or ready["tree"] != info:
+            raise RuntimeError("server did not install the requested tree")
+        return info
 
     def solve(self, max_iterations: int = 3000, target_pct: float = 0.5, check_every: int = 10, algorithm: str | None = None,
               poll: float = 0.5, timeout: float = 1800) -> dict:
         body = {"max_iterations": max_iterations, "target_exploit_pct": target_pct, "check_every": check_every}
         if algorithm:
             body["algorithm"] = algorithm
+        ready = self.status()
+        verify_export(ready, self.request)
+        if ready.get("state") != "ready":
+            raise RuntimeError("server configuration changed before solve")
+        if self.gpu and not ready["tree"]["gpu_available"]:
+            raise RuntimeError("GPU unavailable")
         self._post("/api/solve", body)
         t0 = time.time()
         while True:
             st = self.status()
-            if st["state"] in ("done", "stopped", "ready", "idle"):
+            if st["state"] != "running" or st.get("error"):
+                check_solution(st, target_pct, self.gpu)
+                verify_export(st, self.request)
                 return st
+            if self.gpu and not st.get("gpu") and st.get("gpu_note"):
+                self._post("/api/stop", {})
+                raise RuntimeError(st["gpu_note"])
             if time.time() - t0 > timeout:
                 self._post("/api/stop", {})
                 raise TimeoutError("solve timed out")
@@ -187,36 +256,95 @@ def hand_rows(view: dict, p: int, with_strategy: bool) -> list[dict]:
     return out
 
 
+CARD = re.compile(r"[2-9TJQKA][cdhs]")
+
+
+def validate_decision(row, request) -> bool:
+    """Validate a raw node and report whether it offers a live choice."""
+    board = row["board"]
+    dealt = [step["card"] for step in row["path"] if step["type"] == "card"]
+    if (len(set(board)) != len(board) or not all(map(CARD.fullmatch, board))
+            or "".join(board) != request["board"] + "".join(dealt)
+            or len(board) != row["street"] + 3 or len(board) > 5):
+        raise ValueError("invalid decision board")
+    actions = row["actions"]
+    if (row["player"] not in (0, 1) or not actions or not row["opp_hands"]
+            or not all(a["kind"] and a["amount"] >= 0 for a in actions)
+            or len({(a["kind"], a["amount"]) for a in actions}) != len(actions)
+            or row["pot"] <= 0 or len(row["put"]) != 2 or min(row["put"]) < 0
+            or (not row["path"] and row["pot"] != request["starting_pot"])):
+        raise ValueError("invalid decision")
+    live = False
+    for hand in row["hands"]:
+        # The solver can omit values for unreachable hands and negligible opponent mass.
+        if hand["reach"] < 0:
+            raise ValueError("negative hand reach")
+        if hand["reach"] == 0 or hand["valid"] <= 1e-9:
+            continue
+        strategy, evs = hand["strategy"], hand["evs"]
+        if (not strategy or len(strategy) != len(actions) or not evs or len(evs) != len(actions)
+                or min(strategy) < 0 or max(strategy) > 1 or abs(sum(strategy) - 1) > 1e-5):
+            raise ValueError("invalid strategy or action values")
+        combo = hand["combo"]
+        a, b = combo[:2], combo[2:]
+        if (not CARD.fullmatch(a) or not CARD.fullmatch(b) or a == b or a in board or b in board
+                or hand["eq"] is None or not 0 <= hand["eq"] <= 1
+                or hand["ev"] is None or None in evs
+                or not math.isfinite(hand["ev"]) or not all(map(math.isfinite, evs))):
+            raise ValueError("invalid live hand")
+        if not live:
+            mix = sum(prob * ev for prob, ev in zip(strategy, evs))
+            live = abs(mix - hand["ev"]) <= 0.01
+    if not row["path"] and not live:
+        raise ValueError("no live hands at root")
+    return live and len(actions) > 1
+
+
 def dump_tree(srv: GTOpenServer, out_path: Path, max_nodes: int = 2000, turn_cards: int = 4, river_cards: int = 3) -> dict:
     """BFS over action nodes; chance nodes expand to a sampled card subset. Returns counts."""
     out_path.parent.mkdir(parents=True, exist_ok=True)
-    nodes = hands = 0
+    nodes = hands = live_choices = 0
     salt = 0
     t0 = time.time()
     queue: deque[list[dict]] = deque([[]])
-    import gzip
-    opener = (lambda: gzip.open(out_path, "wt", encoding="utf-8")) if out_path.suffix == ".gz" else (lambda: out_path.open("w", encoding="utf-8"))
-    with opener() as f:
+    digest = hashlib.sha256()
+    write_s = 0.0
+    stream = gzip.open(out_path, "wb", compresslevel=1) if out_path.suffix == ".gz" else out_path.open("wb")
+    with stream as f:
         while queue and nodes < max_nodes:
             path = queue.popleft()
             v = srv.node(path)
             kind = v["node_type"]
+            if not path and kind != "action":
+                raise ValueError("missing root decision")
             if kind == "action":
-                p = v["player"] or 0
+                p = v["player"]
                 rec = {"path": path, "street": v["street"], "board": v["board"], "pot": v["pot"], "put": v["put"], "player": p,
                        "actions": v["actions"], "hands": hand_rows(v, p, True), "opp_hands": hand_rows(v, 1 - p, False)}
-                f.write(json.dumps(rec) + "\n")
+                live_choices += validate_decision(rec, srv.request)
+                start = time.perf_counter()
+                line = (json.dumps(rec, separators=(",", ":"), allow_nan=False) + "\n").encode()
+                digest.update(line)
+                f.write(line)
+                write_s += time.perf_counter() - start
                 nodes += 1
                 hands += len(rec["hands"])
                 for i in range(len(v["actions"])):
                     queue.append(path + [{"type": "action", "index": i}])
             elif kind == "chance":
                 cards = v.get("available_cards") or []
+                if not cards:
+                    raise ValueError("missing chance cards")
                 k = turn_cards if v["street"] <= 1 else river_cards
                 salt += 1
                 for c in pick_cards(cards, k, salt):
                     queue.append(path + [{"type": "card", "card": c}])
-    return {"dump_nodes": nodes, "dump_hand_rows": hands, "dump_s": round(time.time() - t0, 2), "queued_left": len(queue)}
+            elif kind not in ("terminal_fold", "terminal_showdown"):
+                raise ValueError(f"unknown node type {kind}")
+    if not live_choices:
+        raise ValueError("no live decision with multiple actions")
+    return {"live_choice_nodes": live_choices, "content_sha256": digest.hexdigest(), "write_s": round(write_s, 3),
+            "dump_nodes": nodes, "dump_hand_rows": hands, "dump_s": round(time.time() - t0, 2), "queued_left": len(queue)}
 
 
 def main() -> None:
@@ -257,6 +385,7 @@ def main() -> None:
                    "iterations": st["iteration"], "exploitability_pct_pot": st["exploit_pct"], "elapsed_secs": st["elapsed_secs"],
                    "build_s": round(build_s, 2), "solve_wall_s": round(solve_s, 2), "error": st.get("error", ""), "tree": info}
         if args.dump:
+            verify_export(srv.status(), srv.request, st)
             summary.update(dump_tree(srv, Path(args.dump), args.max_nodes, args.turn_cards, args.river_cards))
         print(json.dumps(summary))
     finally:

@@ -2,7 +2,7 @@
 
 Deck: hand_history_schema.md section 3.2, algorithm 'sha256-fy-v1' (SHA-256 stream, Fisher-Yates with
 rejection sampling; independent of Python/NumPy versions).
-Draw u: solverbot_mvp.md section 2.1 item 2 (a pure function of the deal key and the public history).
+Decision draws use a separate controller key and public history.
 """
 from __future__ import annotations
 
@@ -82,9 +82,9 @@ def make_deal(seed: int, index: int) -> Deal:
     return Deal(deal_key=f"{seed}:{index}", deck=tuple(deck_order(seed, index)))
 
 
-def draw_u(deal_key: str, canon_prefix: str) -> float:
-    """u in [0, 1): first 53 bits of SHA-256('u1|deal_key|canon_prefix')."""
-    h = hashlib.sha256(f"u1|{deal_key}|{canon_prefix}".encode()).digest()
+def draw_u(action_key: str, canon_prefix: str) -> float:
+    """u in [0, 1): first 53 bits of SHA-256('u1|action_key|canon_prefix')."""
+    h = hashlib.sha256(f"u1|{action_key}|{canon_prefix}".encode()).digest()
     return (int.from_bytes(h[:8], "big") >> 11) / 2**53
 
 

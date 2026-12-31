@@ -1,0 +1,162 @@
+{
+ "config": {
+  "positions": [
+   "SB",
+   "BB"
+  ],
+  "stack": 200,
+  "posts": [
+   0.5,
+   1.0
+  ],
+  "ante": 0.0,
+  "limp": false,
+  "open_raises": [
+   2.0
+  ],
+  "raise_mults": [
+   4.375
+  ],
+  "fourbet_mults": [
+   2.2
+  ],
+  "max_raises": 4,
+  "add_allin": true,
+  "allin_threshold": 0.85,
+  "rake_pct": 0.0,
+  "rake_cap": 0.0,
+  "no_flop_no_drop": true,
+  "realization": "balanced"
+ },
+ "build": {
+  "action_nodes": 9,
+  "arena_mb": 0.0338,
+  "multiway_equity_model": "coupled_deck_v1",
+  "nodes": 26
+ },
+ "status": {
+  "state": "done",
+  "iteration": 600,
+  "published_iteration": 600,
+  "gaps": [
+   0.0008957014338354802,
+   0.0010026161416606671
+  ],
+  "gap": null,
+  "gpu": true,
+  "gpu_note": "Standard GPU evaluation: cohorts require the native compact normalized batch32 plan",
+  "stop_reason": "target_reached",
+  "error": ""
+ },
+ "solve_s": 4.1,
+ "root_actions": [
+  {
+   "label": "Fold",
+   "kind": "fold",
+   "to": 0.0,
+   "freq": 0.24634813
+  },
+  {
+   "label": "Raise 2",
+   "kind": "raise",
+   "to": 2.0,
+   "freq": 0.75363153
+  },
+  {
+   "label": "All-in 200",
+   "kind": "jam",
+   "to": 200.0,
+   "freq": 2.035662e-05
+  }
+ ],
+ "bb_vs_open": [
+  {
+   "label": "Fold",
+   "kind": "fold",
+   "to": 0.0,
+   "freq": 0.080142535
+  },
+  {
+   "label": "Call 2",
+   "kind": "call",
+   "to": 2.0,
+   "freq": 0.71951866
+  },
+  {
+   "label": "3-bet 8.8",
+   "kind": "raise",
+   "to": 8.75,
+   "freq": 0.20023338
+  },
+  {
+   "label": "All-in 200",
+   "kind": "jam",
+   "to": 200.0,
+   "freq": 0.00010541313
+  }
+ ],
+ "sb_vs_3bet": [
+  {
+   "label": "Fold",
+   "kind": "fold",
+   "to": 0.0,
+   "freq": 0.5403306
+  },
+  {
+   "label": "Call 8.8",
+   "kind": "call",
+   "to": 8.75,
+   "freq": 0.3939348
+  },
+  {
+   "label": "4-bet 19.2",
+   "kind": "raise",
+   "to": 19.25,
+   "freq": 0.063792735
+  },
+  {
+   "label": "All-in 200",
+   "kind": "jam",
+   "to": 200.0,
+   "freq": 0.0019419056
+  }
+ ],
+ "export_open_call": {
+  "pot_type": "single_raised",
+  "oop_pos": "BB",
+  "ip_pos": "SB",
+  "range_oop": "32o:0.930,42o:0.993,52o:0.995,62o:0.010,82o:0.152,92o:0.994,T2o:0.991,J2o,Q2o,K2o,A2o,32s,33:0.007,43o:0.214,53o,63o:0.351,73o:0.613,83o:0.601,93o,T3o,J3o,Q3o,K3o,A3o,42s,43s,44:0.009,54o,64o:0.045,84o:0.119,94o,T4o:0.199,J4o,Q4o,K4o,A4o,52s,53s,54s:0.959,65o,75o,85o:0.982,95o,T5o:0.985,J5o,Q5o,K5o,A5o,62s:0.979,63s,64s:0.994,65s:0.979,76o,86o,96o,T6o,J6o,Q6o,K6o,A6o,72s,73s,74s,75s:0.837,87o,97o,T7o,J7o,Q7o,K7o,A7o,82s,83s,84s,85s,86s:0.106,87s:0.007,98o,T8o,J8o,Q8o,K8o,A8o:0.749,92s,93s,94s,95s,96s:0.984,97s:0.027,98s:0.011,T9o,J9o,Q9o,K9o,A9o:0.028,T2s,T3s,T4s,T5s,T6s,T7s,T8s:0.068,T9s:0.006,JTo,QTo,KTo:0.980,J2s,J3s,J4s,J5s,J6s,J7s,J8s:0.921,J9s:0.615,QJo,KJo:0.362,Q2s,Q3s,Q4s,Q5s,Q6s,Q7s,Q8s,Q9s:0.732,KQo:0.010,K2s,K3s,K4s,K5s,K6s,K7s:0.755,K8s:0.964,K9s:0.545,A2s:0.012,A3s:0.006,A6s:0.062,A7s:0.024,A8s:0.009",
+  "range_ip": "22,52o:0.007,92o:0.009,T2o:0.012,J2o:0.959,Q2o:0.986,K2o,A2o,32s:0.015,33,53o:0.006,93o:0.020,T3o:0.386,J3o:0.971,Q3o:0.994,K3o,A3o,42s:0.352,43s,44,54o:0.016,94o:0.016,J4o:0.963,Q4o:0.984,K4o,A4o,52s,53s,54s,55,65o:0.313,75o:0.073,85o:0.787,95o:0.983,T5o:0.994,J5o:0.986,Q5o,K5o,A5o,63s:0.724,64s,65s,66,76o:0.081,96o:0.962,T6o:0.014,J6o:0.942,Q6o,K6o,A6o,72s:0.006,73s:0.033,74s,75s,76s,77,87o:0.995,97o:0.992,T7o:0.975,J7o,Q7o,K7o,A7o,82s,83s,84s,85s,86s,87s,88,98o,T8o,J8o,Q8o,K8o,A8o,92s:0.995,93s:0.985,94s:0.993,95s,96s,97s,98s,99,T9o,J9o,Q9o,K9o,A9o,T2s:0.990,T3s:0.993,T4s:0.992,T5s,T6s,T7s,T8s,T9s,TT,JTo,QTo,KTo,ATo,J2s,J3s,J4s,J5s,J6s,J7s,J8s,J9s,JTs,JJ,QJo,KJo,AJo,Q2s,Q3s,Q4s,Q5s,Q6s,Q7s,Q8s,Q9s,QTs,QJs,QQ,KQo,AQo,K2s,K3s,K4s,K5s,K6s,K7s,K8s,K9s,KTs,KJs,KQs,KK,AKo,A2s,A3s,A4s,A5s,A6s,A7s,A8s,A9s,ATs,AJs,AQs,AKs,AA",
+  "pot_bb": 4.0,
+  "eff_stack_bb": 198.0,
+  "rake_pct": 0.0,
+  "rake_cap": 0.0,
+  "publication": {
+   "multiway_model": "coupled_deck_v1",
+   "published_iteration": 600,
+   "accuracy_iteration": 600,
+   "gap_total": 0.0018983175754961473,
+   "target_gap": 0.002,
+   "converged": true
+  }
+ },
+ "export_3bet_call": {
+  "pot_type": "three_bet_plus",
+  "oop_pos": "BB",
+  "ip_pos": "SB",
+  "range_oop": "22,33:0.993,44:0.991,54s:0.041,55,64s:0.006,65s:0.021,66,75s:0.163,76s,77,86s:0.894,87s:0.993,88,A8o:0.251,96s:0.016,97s:0.973,98s:0.989,99,A9o:0.971,T8s:0.932,T9s:0.994,TT,KTo:0.020,ATo,J8s:0.079,J9s:0.385,JTs,JJ,KJo:0.638,AJo,Q9s:0.268,QTs,QJs,QQ,KQo:0.990,AQo,K7s:0.245,K8s:0.036,K9s:0.455,KTs,KJs,KQs,KK,AKo,A2s:0.988,A3s:0.993,A4s,A5s,A6s:0.937,A7s:0.976,A8s:0.991,A9s,ATs,AJs,AQs,AKs,AA",
+  "range_ip": "22,33,44,A4o:0.006,53s:0.992,54s,55,A5o:0.994,64s:0.995,65s:0.836,66,75s,76s,77:0.716,A7o:0.006,85s:0.989,86s,87s,88:0.021,98o:0.960,A8o,95s:0.988,96s,97s,98s,99:0.009,A9o,T5s:0.010,T7s,T8s,T9s,JTo,QTo:0.987,KTo,ATo,J5s:0.994,J7s,J8s,J9s,JTs,QJo,KJo,AJo,Q2s:0.583,Q3s:0.962,Q4s:0.992,Q5s,Q6s,Q7s:0.992,Q8s,Q9s,QTs,QJs,KQo,AQo:0.894,K2s:0.944,K3s,K4s,K5s,K6s,K7s,K8s,K9s,KTs,KJs,KQs,A2s:0.986,A3s,A4s,A5s,A6s:0.967,A7s:0.983,A8s,A9s,ATs,AJs,AQs:0.008",
+  "pot_bb": 17.5,
+  "eff_stack_bb": 191.25,
+  "rake_pct": 0.0,
+  "rake_cap": 0.0,
+  "publication": {
+   "multiway_model": "coupled_deck_v1",
+   "published_iteration": 600,
+   "accuracy_iteration": 600,
+   "gap_total": 0.0018983175754961473,
+   "target_gap": 0.002,
+   "converged": true
+  }
+ }
+}
