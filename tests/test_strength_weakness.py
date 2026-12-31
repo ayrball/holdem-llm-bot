@@ -7,7 +7,8 @@ from strength import report, stats, weakness
 
 def fake(monkeypatch, app, other, **plan):
     base = dict(registry=weakness.REGISTRY, split="validation", blocks=len(app), count=1,
-                repeat_of=None, arms=dict(app="app", rehearsal="rehearsal"))
+                repeat_of=None, arms=dict(app="app", rehearsal="rehearsal"),
+                opponents=dict(probe="probe"))
     rows = {("probe", arm, b): [dict(chips=-x)] for arm, xs in (("app", app), ("rehearsal", other))
             for b, x in enumerate(xs)}
     monkeypatch.setattr(report, "load", lambda run, check_files=True: ({**base, **plan}, rows))

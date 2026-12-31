@@ -69,6 +69,15 @@ def losses(run) -> tuple[dict, dict]:
                         for b in range(plan["blocks"])} for arm in plan["arms"]}
 
 
+def faults(plan: dict) -> list[str]:
+    """Why a run of probe matches cannot be judged. The runner asks this before the first hand."""
+    checks = [(plan["blocks"] == BLOCKS, f"it needs {BLOCKS} blocks"), (plan["count"] == 100, "it needs 100 deals"),
+              (plan["split"] == SPLIT, f"it needs {SPLIT} flops"), (plan["repeat_of"] is None, "it is a repeat"),
+              (list(plan["opponents"].values()) == ["probe"], "the only opponent must be the probe"),
+              ("app" in plan["arms"].values(), "there is no app bot")]
+    return [why for ok, why in checks if not ok]
+
+
 def rule(run, base: str, candidate: str) -> dict:
     """The probe alarm for step 4. It accepts only a full run with the fixed number of blocks.
 
@@ -78,8 +87,8 @@ def rule(run, base: str, candidate: str) -> dict:
     label = {name: arm for arm, name in plan["arms"].items()}
     if base not in label or candidate not in label:
         raise report.Rejected("The probe run has other bots")
-    if BLOCKS is None or plan["blocks"] != BLOCKS or plan["count"] != 100 or plan["repeat_of"]:
-        raise report.Rejected(f"The alarm needs one new run of {BLOCKS} blocks of 100 deals")
+    if faults(plan):
+        raise report.Rejected(f"The probe run cannot be judged: {'; '.join(faults(plan))}")
     if base != "app":
         raise report.Rejected("The base arm is not the app bot")
     return stats.probe_rule(table[label[base]], table[label[candidate]])

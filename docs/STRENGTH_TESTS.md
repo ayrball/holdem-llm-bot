@@ -1,14 +1,15 @@
 # Strength tests: the design for step 3
 
-Written by Claude and challenged by Codex, 31 December 2026. **Status: agreed. Building may start.** Codex rejected the first draft and accepted the second with three corrections. All three are in this version. No candidate has played under this design.
+Written by Claude and challenged by Codex, 31 December 2026. **Status: built, tested and accepted by both on 31 December 2026.** One probe test (P3) failed, and the pass rules changed because of it. The evidence is in section 7. No candidate has played under this design.
 
 **The question:** does a new bot really play better than the bot in the app, or did it only learn to beat its training partners?
 
-**Three tests answer it:**
+**Four tests answer it:**
 
 1. **Development match.** The new bot and the app bot play the same deals against five known opponents.
-2. **Final exam.** The winner plays the same deals as the app bot against six styles that no bot used for training or selection.
-3. **Weakness probe.** A program that can see the bot's strategy, but not its cards, looks for ways to beat it.
+2. **Exploit players.** Six simple players attack known weaknesses of poker bots. The new bot may not do much worse than the app bot.
+3. **Final exam.** The winner plays the same deals as the app bot against six styles that no bot used for training or selection.
+4. **Weakness probe.** A program that can see the bot's strategy, but not its cards, looks for ways to beat it. It is an alarm only.
 
 **Words used here**
 
@@ -123,6 +124,7 @@ All five have met Riverlab bots before. They can never count as unseen. The same
 - **Seeds:** every seed comes from a hash that starts with `strength-v1`, so older runs cannot share one. A list of run keys refuses a key that another strength run used.
 - **New process for each history:** WizGTO and every script or style start as a new process for each arm, seat order and block. The bots under test get a new, empty memory for each history.
 - **Exception for CFR-NLHE:** it needs 27 seconds to load. New processes would add about 7.5 hours for each arm. It is a fixed table, so one process may serve many histories after this proof. First, read its code for stored state and list all of it. Then compare the full probabilities, not only the moves, with a fresh process on 5,000 positions. Include repeated positions, unusual bet sizes, mixed histories, both arms in turn, and one run of 50,000 decisions. The allowed number of differences is 0. Repeat the proof for each new version. **This changes the agreed wording of step 3.**
+- **Exception for the exploit players:** they are the app bot with one forced rule, so they run in the process of the bot under test. The app bot has no memory. A search of the candidate code found nothing that changes the shared modules. Section 7 lists the check that proves it before step 4.
 - **WizGTO clock:** a decision with the `:short` mark cancels the block. The block runs again from the start with the same seed. A run may have three cancelled blocks. The fourth stops the run.
 - **Size:** 500 blocks for each opponent and arm. That is 50,000 deals and 100,000 hands. The number is fixed. No early stop and no extra blocks.
 - **No early look:** the runner prints only the number of finished blocks. The report tool refuses to open an incomplete run.
@@ -276,6 +278,8 @@ The leaks are in CFR-NLHE and not in the app bot. The app bot has large leaks of
 | 2 | App bot against its copy, 13 opponents, 20 blocks each (104,000 hands) | Pass. 0 different hands |
 | 3 | The same blocks shuffled with 6 processes under load, and reversed with 1 process | Pass. 0 different hands in both |
 | 4 | Faults planted in the report tool: missing block, changed file, repeated deal, wrong payoff | Pass. All rejected |
+| 5 | Answers for all hands equal the normal answers: app bot 11,000 decisions, CFR-NLHE 14,385 | Pass. 0 different |
+| 5 | Average time of a probe decision against the app bot (limit 1.5 seconds) | Pass. 0.40 seconds |
 | 5 | P1 | Pass. 0.25 and 0.50 |
 | 5 | P2, 600 positions | Pass. 0 missed best choices, largest gap 0.0000000000002 of the pot |
 | 5 | P3, right moves on 500 positions (102 with different best choices) | Pass. 1,000 of 1,000 |
@@ -303,6 +307,7 @@ The probe needs about 8 hours for the app bot, `price01` and three `deep01` memo
 1. Freeze the rules, sizes, allowances and opponent versions.
 2. Compare each candidate's answers for all hands with its normal answers on 10,000 decisions. The allowed difference is 0.000001.
 3. Time each candidate, and correct the estimate above.
+4. Compare the exploit players with a candidate loaded and in a fresh process, on 5,000 decisions. The allowed number of differences is 0.
 
 ## 8. Build order
 
@@ -315,7 +320,7 @@ The probe needs about 8 hours for the app bot, `price01` and three `deep01` memo
 | E | Probe P3 to P5 | 1 to 3 hours |
 | F | Repeat tests, then the Codex checkpoint | Under 1 hour |
 
-In step 4, the development match needs about 1 to 2 hours with 6 processes. The exam needs about the same. New code goes in one folder, `strength/`. It replaces the separate match scripts for new tests. Old scripts and results stay as they are.
+Section 7 has the time estimate for step 4: about 10 hours for all bots, most of it for the probe. New code goes in one folder, `strength/`. It replaces the separate match scripts for new tests. Old scripts and results stay as they are.
 
 ## 9. What these tests cannot show
 

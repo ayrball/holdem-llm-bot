@@ -319,7 +319,12 @@ def check_plan(plan: dict, out: Path) -> None:
         raise ValueError("A candidate cannot play through a rehearsal registry")
     if plan["repeat_of"]:
         return
-    if plan["registry"] is None:
+    if plan["registry"]:
+        from strength import weakness
+        why = weakness.faults(plan)
+        if why:
+            raise ValueError(f"This candidate run could not be judged: {'; '.join(why)}")
+    else:
         base = next((label for label, name in plan["arms"].items() if name == report.APP), None)
         for label in candidates:
             why = report._not_judged(plan, report.kind(plan), base, label, out/plan["name"]) if base else ["there is no app bot"]

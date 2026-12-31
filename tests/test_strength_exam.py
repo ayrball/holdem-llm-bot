@@ -129,3 +129,45 @@ def test_a_candidate_may_play_each_kind_of_test_once(tmp_path, monkeypatch):
     runner.check_plan(plan, tmp_path)                       # another kind of test
     with pytest.raises(ValueError, match="no second try"):
         runner.check_plan(dict(old, name="now"), tmp_path)
+
+
+def test_a_wrong_probe_run_is_refused_before_play(tmp_path, monkeypatch):
+    from strength import weakness
+    monkeypatch.setattr(runner, "OUT", tmp_path)
+    plan = dict(name="probe", split="validation", blocks=weakness.BLOCKS, count=100, registry=weakness.REGISTRY,
+                repeat_of=None, arms=dict(app="app", price01="price01"), opponents=dict(probe="probe"))
+    runner.check_plan(plan, tmp_path)
+    for change in (dict(blocks=100), dict(count=50), dict(split="test"), dict(arms=dict(price01="price01"))):
+        with pytest.raises(ValueError, match="could not be judged"):
+            runner.check_plan({**plan, **change}, tmp_path)
+
+
+def test_the_whole_development_verdict(tmp_path, monkeypatch):
+    """One report from the three runs: the match, the exploit players and the probe."""
+    from strength import report, weakness
+    monkeypatch.setattr(runner, "OUT", tmp_path)
+
+    def verdict(gain=60, against_exploit=0, probe_loss=300, **left_out):
+        common = dict(split="validation", count=100, repeat_of=None, arms=dict(a="app", b="price01"))
+        five, six = report.NEEDED["development"], report.NEEDED["exploit"]
+        plans = {"match": dict(common, name="match", run_key="k", blocks=500, registry=None, opponents={n: n for n in five}),
+                 "exploit": dict(common, name="exploit", run_key="e", blocks=500, registry=None, opponents={n: n for n in six}),
+                 "probe": dict(common, name="probe", run_key="p", blocks=weakness.BLOCKS, registry=weakness.REGISTRY,
+                               opponents=dict(probe="probe"))}
+        level = {"match": (0, gain), "exploit": (0, against_exploit), "probe": (-300, -probe_loss)}
+
+        def load(run, check_files=True):
+            name = Path(run).name
+            plan = plans[name]
+            return plan, {(o, arm, b): [dict(chips=level[name][i] + (40 if (b+i*(b//2)) % 2 else -40))]
+                          for o in plan["opponents"] for i, arm in enumerate("ab") for b in range(plan["blocks"])}
+        monkeypatch.setattr(report, "load", load)
+        (tmp_path/"match").mkdir(exist_ok=True)
+        runs = dict(probe_run=tmp_path/"probe", exploit_run=tmp_path/"exploit") | left_out
+        return report.report(tmp_path/"match", **runs)["passed"]
+
+    assert verdict() is True
+    assert verdict(gain=0) is False
+    assert verdict(against_exploit=-40) is False
+    assert verdict(probe_loss=600) is False
+    assert verdict(probe_run=None) is None and verdict(exploit_run=None) is None
