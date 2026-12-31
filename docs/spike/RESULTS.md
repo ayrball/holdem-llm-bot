@@ -1,6 +1,6 @@
 # Stage 0a spike results: postflop-solver on this machine
 
-Generated 2026-10-16 21:10 by `oracle/spike/report.py` from `oracle/spike/results.jsonl`.
+Generated 2026-12-28 01:41 by `oracle/spike/report.py` from `oracle/spike/results.jsonl`.
 
 Machine: AMD64 Family 25 Model 97 Stepping 2, AuthenticAMD, 16 logical CPUs, 47.2 GB RAM. Solver: b-inary/postflop-solver commit 9d1509f 2023-10-01, built with `target-cpu=native`, default-features off + rayon. Wrapper: `oracle/pfs-cli`.
 
@@ -88,7 +88,7 @@ Target exploitability 0.5% of the starting pot, max 2,000 iterations, all logica
 | 200bb_SRP | v1 | river | 5 | 0.0 | 0.0 | 0.1 | 0.00 | 0.00 | 0.43 |
 | 200bb_SRP | v1_raise_allin | river | 5 | 0.0 | 0.0 | 0.1 | 0.00 | 0.00 | 0.40 |
 
-### Every solve run
+### Runs that met the target
 
 | stack | menu | street | board | solve s | wall s | exploitability % | mem16 GB | peak RSS GB | avg equity (first actor) |
 |---|---|---|---|---:|---:|---:|---:|---:|---:|
@@ -167,29 +167,29 @@ Q1: does a 1% target make 200bb flops tractable? Q2: 100bb flops. Q3: 200bb 3-be
 
 ## 3. GPU solves (GTOpen CUDA engine, RTX 5070 Ti 16 GB)
 
-GTOpen (`third_party/GTOpen`, commit b69ea07) with `SOLVER_GPU=1`, f32 arenas, DCFR, target 0.5% pot, max 3,000 iterations, same ranges and boards as the CPU runs. Menus differ from v1 where noted because the v1 tree (two flop sizes for both players, 2.5x re-raise chains, all-in always offered) is 9.1M nodes / 44 GB in f32 and does not fit the card; see the config files in `oracle/spike/gpu/`. `solve s` is per board including tree build and upload. GPU memory is the whole-card figure sampled by nvidia-smi (baseline shown).
+GTOpen (`third_party/GTOpen`, commit b69ea07) with `SOLVER_GPU=1`, f32 arenas, DCFR, target 0.5% pot, max 3,000 iterations, same ranges and boards as the CPU runs. Menus differ from v1 where noted because the v1 tree (two flop sizes for both players, 2.5x re-raise chains, all-in always offered) is 9.1M nodes / 44 GB in f32 and does not fit the card; see the config files in `oracle/spike/gpu/`. `solve s` is per board including tree build and upload. nvidia-smi samples whole-card memory for each batch. The peak and baseline use MiB. The solver estimates VRAM in MB. N/A indicates missing data.
 
-| config | board | iterations | exploitability % | solve s | EV OOP / IP (pot share) | peak GPU MB (baseline) |
-|---|---|---:|---:|---:|---|---:|
-| var_H_r1_oop75_ip3375_t66_r50100.json | Ks7h2d | 160 | 0.410 | 26.2 | 213.6 / 286.4 | 15830 (544) |
-| var_H_r1_oop75_ip3375_t66_r50100.json | Jc9c5c | 140 | 0.445 | 11.4 | 231.2 / 268.8 | 15830 (544) |
-| var_H_r1_oop75_ip3375_t66_r50100.json | As5h5d | 160 | 0.447 | 25.9 | 236.1 / 263.9 | 15830 (544) |
-| var_H_r1_oop75_ip3375_t66_r50100.json | Ts9s8c | 140 | 0.486 | 12.5 | 226.3 / 273.7 | 15830 (544) |
-| var_H_r1_oop75_ip3375_t66_r50100.json | Qd9c4s | 140 | 0.432 | 21.2 | 210.6 / 289.4 | 15830 (544) |
-| var_I_r2_oop75_ip75_t66_r100.json | Ks7h2d | 240 | 0.452 | 28.8 | 216.8 / 283.2 | 12823 (497) |
-| var_I_r2_oop75_ip75_t66_r100.json | Jc9c5c | 180 | 0.472 | 9.5 | 234.2 / 265.8 | 12823 (497) |
-| var_I_r2_oop75_ip75_t66_r100.json | As5h5d | 180 | 0.446 | 23.9 | 236.7 / 263.3 | 12823 (497) |
-| var_I_r2_oop75_ip75_t66_r100.json | Ts9s8c | 160 | 0.480 | 13.7 | 229.6 / 270.4 | 12823 (497) |
-| var_I_r2_oop75_ip75_t66_r100.json | Qd9c4s | 240 | 0.443 | 28.1 | 212.1 / 287.9 | 12823 (497) |
-| v1_200bb_3BP_r10.json | Ks7h2d | 200 | 0.481 | 18.5 | 1337.2 / 462.8 | 9831 (515) |
-| v1_200bb_3BP_r10.json | Jc9c5c | 240 | 0.460 | 8.6 | 961.5 / 838.5 | 9831 (515) |
-| v1_200bb_3BP_r10.json | As5h5d | 220 | 0.435 | 18.6 | 1009.0 / 791.0 | 9831 (515) |
-| v1_200bb_3BP_r10.json | Ts9s8c | 200 | 0.419 | 11.4 | 897.5 / 902.5 | 9831 (515) |
-| v1_200bb_3BP_r10.json | Qd9c4s | 260 | 0.484 | 26.5 | 1076.7 / 723.3 | 9831 (515) |
-| server:v1g_r100 | Ks7h2d | 130 | 0.481 | 11.4 | nan / nan | 10025.568928 (0) |
-| server:v1g_r100 | Qd9c4s | 120 | 0.470 | 10.6 | nan / nan | 10001.201628 (0) |
-| server:v1g | Jc9c5c | 130 | 0.487 | 10.9 | nan / nan | 17436.457672 (0) |
-| server:v1g | Qd9c4s | 130 | 0.476 | 85.8 | nan / nan | 17336.708016 (0) |
+| config | board | iterations | exploitability % | solve s | EV OOP / IP (pot share) | measured peak GPU MiB | baseline MiB | estimated VRAM MB |
+|---|---|---:|---:|---:|---|---:|---:|---:|
+| var_H_r1_oop75_ip3375_t66_r50100.json | Ks7h2d | 160 | 0.410 | 26.2 | 213.6 / 286.4 | 15830.0 | 544.0 | N/A |
+| var_H_r1_oop75_ip3375_t66_r50100.json | Jc9c5c | 140 | 0.445 | 11.4 | 231.2 / 268.8 | 15830.0 | 544.0 | N/A |
+| var_H_r1_oop75_ip3375_t66_r50100.json | As5h5d | 160 | 0.447 | 25.9 | 236.1 / 263.9 | 15830.0 | 544.0 | N/A |
+| var_H_r1_oop75_ip3375_t66_r50100.json | Ts9s8c | 140 | 0.486 | 12.5 | 226.3 / 273.7 | 15830.0 | 544.0 | N/A |
+| var_H_r1_oop75_ip3375_t66_r50100.json | Qd9c4s | 140 | 0.432 | 21.2 | 210.6 / 289.4 | 15830.0 | 544.0 | N/A |
+| var_I_r2_oop75_ip75_t66_r100.json | Ks7h2d | 240 | 0.452 | 28.8 | 216.8 / 283.2 | 12823.0 | 497.0 | N/A |
+| var_I_r2_oop75_ip75_t66_r100.json | Jc9c5c | 180 | 0.472 | 9.5 | 234.2 / 265.8 | 12823.0 | 497.0 | N/A |
+| var_I_r2_oop75_ip75_t66_r100.json | As5h5d | 180 | 0.446 | 23.9 | 236.7 / 263.3 | 12823.0 | 497.0 | N/A |
+| var_I_r2_oop75_ip75_t66_r100.json | Ts9s8c | 160 | 0.480 | 13.7 | 229.6 / 270.4 | 12823.0 | 497.0 | N/A |
+| var_I_r2_oop75_ip75_t66_r100.json | Qd9c4s | 240 | 0.443 | 28.1 | 212.1 / 287.9 | 12823.0 | 497.0 | N/A |
+| v1_200bb_3BP_r10.json | Ks7h2d | 200 | 0.481 | 18.5 | 1337.2 / 462.8 | 9831.0 | 515.0 | N/A |
+| v1_200bb_3BP_r10.json | Jc9c5c | 240 | 0.460 | 8.6 | 961.5 / 838.5 | 9831.0 | 515.0 | N/A |
+| v1_200bb_3BP_r10.json | As5h5d | 220 | 0.435 | 18.6 | 1009.0 / 791.0 | 9831.0 | 515.0 | N/A |
+| v1_200bb_3BP_r10.json | Ts9s8c | 200 | 0.419 | 11.4 | 897.5 / 902.5 | 9831.0 | 515.0 | N/A |
+| v1_200bb_3BP_r10.json | Qd9c4s | 260 | 0.484 | 26.5 | 1076.7 / 723.3 | 9831.0 | 515.0 | N/A |
+| server:v1g_r100 | Ks7h2d | 130 | 0.481 | 11.4 | nan / nan | N/A | N/A | 10025.6 |
+| server:v1g_r100 | Qd9c4s | 120 | 0.470 | 10.6 | nan / nan | N/A | N/A | 10001.2 |
+| server:v1g | Jc9c5c | 130 | 0.487 | 10.9 | nan / nan | N/A | N/A | 17436.5 |
+| server:v1g | Qd9c4s | 130 | 0.476 | 85.8 | nan / nan | N/A | N/A | 17336.7 |
 
 | config | n boards | solve s p50 | solve s max | exploitability % p50 |
 |---|---:|---:|---:|---:|
@@ -199,7 +199,7 @@ GTOpen (`third_party/GTOpen`, commit b69ea07) with `SOLVER_GPU=1`, f32 arenas, D
 | var_H_r1_oop75_ip3375_t66_r50100.json | 5 | 21.2 | 26.2 | 0.45 |
 | var_I_r2_oop75_ip75_t66_r100.json | 5 | 23.9 | 28.8 | 0.45 |
 
-### Runs that did not complete
+### Runs without a confirmed target result
 
 | stack | menu | street | board | outcome | mem16 GB | wall s |
 |---|---|---|---|---|---:|---:|

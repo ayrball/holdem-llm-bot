@@ -1,8 +1,54 @@
-# Project status
+# Current status
 
-> **2026-12-25:** GTOpen is now licensed under Apache 2.0. Older notes below that say it has no licence are out of date.
+Riverlab now includes a playing bot, a browser interface, solver exercises, preflop charts and hand review.
+The Windows executable runs without a GPU. Read [the validation log](ITERATIONS.md) for the current experiments.
+The earlier review and its testing totals below describe the starting point before model training.
 
-Updated 2026-10-16 (autonomous Stage 0a spike session). Read this first when resuming.
+The active setup uses Python 3.12, PokerKit 0.7.7, GTOpen V1G and 200 big blind Lab ranges.
+Use the [setup guide](../README.md) and [solver protocols](../oracle/README.md).
+The plan and specifications describe future work. The review describes the state at commit b48a9ef.
+
+- Private replay data stays in the controller. Send only the seat snapshot to a player.
+- Public actions require exact chip totals for bets, raises and all-ins. Check and call take no amount.
+- Two Lab tables cover 200-chip and 250-chip opening raises. Neither table covers limps.
+- The bot estimates half-pot flop responses separately. The V1G solver grades still require exact menu matches.
+- The GPU batch tool uses a separate output folder for verified exports. Keep the original archive for comparison.
+- The offline builder creates separate data for development, validation and final tests. It does not train models.
+- No human win rate or coaching benefit has been established.
+
+## Verification after the b48a9ef review
+
+The local archive contains 206 files from two pot types. Both use the same 103 flop classes.
+All 123,600 decision paths matched the V1G engine. The offline builder kept 108,763 decision points.
+It excluded 14,832 forced decisions and five other decisions with no usable hands.
+
+| Hand records | Count |
+|---|---:|
+| Raw | 72,188,656 |
+| Board conflicts | 4,937,890 |
+| Remaining hands with zero reach | 6,412,531 |
+| No possible opponent hand | 1,508 |
+| Remaining forced actions | 5,265,402 |
+| Kept | 55,571,325 |
+
+The local output is in `data/clean`. Git excludes it. The original files remain in `data/precompute`.
+The builder assigns 88 flop classes to development, 11 to validation and 4 to final tests.
+No class appears in multiple groups. Four final test classes cannot establish broad playing strength.
+
+The Windows test run passed 206 Python tests and 2 Rust tests.
+Without the archive, 194 Python tests passed and the optional archive test skipped.
+The Rust tests used a separate GNU toolchain because this laptop lacks the Microsoft linker.
+Two server startup checks confirmed the requested game settings. No solve or model training ran.
+The Colab checks ran locally. The hosted notebook still needs a live GPU test.
+
+The new raw export uses gzip level 1. A small compression test used about 20% more storage.
+Measure full export time and storage on the next approved batch before estimating savings.
+
+## Historical notes
+
+The following text records earlier experiments. Use the current setup above for new installations.
+
+Updated 2026-10-16 (autonomous Stage 0a spike session).
 
 ## Where things are
 

@@ -9,7 +9,7 @@ Do not compete on library size, 6-max, tournaments or multiway pots in version 1
 ## What "5x better" means (test each one)
 | Measure | How to test | Target |
 |---|---|---|
-| Time to understand a mistake | Same 10 hands, same players, both tools, timed | 5x less time |
+| Time to understand a mistake | Matched unseen hands, alternate tool order, time correct answers | 20% of baseline time with equal or better accuracy |
 | Mistakes with a written reason | Count over 100 mistakes | 100%, every number checked against the solver |
 | Improvement | EV loss per 100 hands, before and after 2 weeks | Larger drop than a control group |
 
@@ -24,10 +24,10 @@ We have no strength result, because the bot cannot play a hand yet.
 2. Web page: play a hand, then see each mistake, its EV cost and a template explanation.
 3. 10 heads-up players test it. At least 5 use it again in week 2 without a reminder.
 4. At least 3 of the 10 pay or pre-pay.
-5. Only then: own solver or GTOpen licence, value network, full library, accounts, payments.
+5. Only then: solver upgrades, value network, full library, accounts, payments.
 
 ## Blockers
-- GTOpen licence: resolved. The author added Apache 2.0 (seen 2026-12-25). Move the pin to a commit that contains LICENSE.
+- Before release, retest the solver API and saved fixtures at a revision containing LICENSE. See NOTICE.
 - Menu v1g has one raise per street and no OOP lead into the previous street's bettor.
 - Dumps hold 600 sampled nodes of about 890,000 per flop. This is not a browsable library.
 
