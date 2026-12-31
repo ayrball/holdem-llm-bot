@@ -1,6 +1,7 @@
 """The weakness probe and the planted leaks. The long equality runs are on the command line:
 python -m strength.probe equal --bot app|cfr --count 10000
 """
+import json
 import random
 from dataclasses import replace
 from itertools import combinations
@@ -359,8 +360,35 @@ def test_positions():
 
 
 def test_interval():
-    assert P.t_limit(9) == pytest.approx(2.262, abs=.002)
     r = P.interval([1]*20 + [3]*20)
     assert r["mean"] == 2 and r["low"] == pytest.approx(2 - 12.706, abs=.02)
     assert P.needed_positions(dict(mean=-1, sd=1)) is None
     assert P.needed_positions(dict(mean=1, sd=10)) > 20*1000
+
+
+def test_right_moves_needs_the_whole_set(tmp_path, monkeypatch):
+    gpu()
+    monkeypatch.setattr(P, "RESULTS", tmp_path)
+
+    class Small(Fake):
+        def files(self):
+            return []
+
+    bot, chosen = Small(), []
+    for index in range(4):
+        game = game_with(make_deal(77, index))
+        prefix = ["call", "raise:250", "call", "check"]      # the probe is the button
+        for token in prefix:
+            game.apply(token)
+        s = game.snapshot(game.actor)
+        got = {name: P.Probe(b).decision(s) for name, b in (("normal", bot), ("planted", Leaky(bot, "overfold", 1.)))}
+        chosen.append(dict(id=str(index), deal=game.deal.deal_key, seat=s.seat, actions="/".join(prefix), differ=True,
+                           **{n: [d["best"]] for n, d in got.items()},
+                           **{f"{n}_values": d["values"] for n, d in got.items()}))
+    def check(rows, **need):
+        (tmp_path/"leak_positions_overfold.json").write_text(json.dumps(dict(positions=rows)))
+        return P.right_moves("overfold", bot, **need)["passed"]
+    assert check(chosen, count=4, differ=0)
+    assert not check(chosen, count=5, differ=0) and not check(chosen, count=4, differ=5)
+    chosen[0]["planted"] = ["fold"]
+    assert not check(chosen, count=4, differ=0)

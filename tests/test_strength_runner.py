@@ -198,7 +198,8 @@ def test_report_of_a_rehearsal_is_never_a_pass(base, tmp_path):
 def test_only_the_real_setup_is_judged():
     real = dict(registry=None, repeat_of=None, blocks=500, count=100, split="validation",
                 arms={"app": "app", "new": "price01"}, opponents={n: n for n in report.NEEDED["development"]})
-    judged = lambda base="app", new="new", **change: report._not_judged({**real, **change}, "development", base, new)
+    judged = lambda base="app", new="new", **change: report._not_judged({**real, **change}, "development", base, new,
+                                                                                 runner.OUT/"x")
     assert judged() == []
     swapped = {**real["opponents"], "cfr": "folder"}           # wrong opponent behind a good label
     twice = {**real["opponents"], "cfr": "wiz"}

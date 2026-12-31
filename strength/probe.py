@@ -24,6 +24,7 @@ from engine.hand import Hand
 from engine.menus import HALF_POT_LINES, V1G
 from eval.hunl_progress import settle
 from learning import strategy
+from strength import records, stats
 from strength.core import OUT, ROOT, STACK, Player, number, wager
 
 IDS = {c: i for i, c in enumerate(CANONICAL_DECK)}
@@ -364,6 +365,10 @@ class RangeCfr(RangeBot):
         self.preflop = _preflop
         self.buckets = OrderedDict()
 
+    def files(self):
+        from strength.opponents import CfrRival
+        return CfrRival.files(self)
+
     def answer(self, view):
         menu, p, _, info = self.cfr.model.distribution_with_telemetry(view)
         if abs(sum(p)-1) > 1e-6 or not all(0 <= x <= 1 for x in p):
@@ -554,16 +559,6 @@ def positions(kind: str, count: int, skip: int = 0) -> list[dict]:
 
 
 # ------------------------------------------------------------------ statistics
-def t_limit(df: int) -> float:
-    """The 97.5% point of Student's t, by adding up its density."""
-    scale = math.exp(math.lgamma((df+1)/2) - math.lgamma(df/2))/math.sqrt(df*math.pi)
-    x, area, step = 0., .5, .0005
-    while area < .975:
-        area += step*scale*(1 + (x+step/2)**2/df)**(-(df+1)/2)
-        x += step
-    return x
-
-
 BLOCK = 20
 
 
@@ -572,21 +567,20 @@ def interval(chips) -> dict:
     means = np.array([np.mean(chips[i:i+BLOCK]) for i in range(0, len(chips)-BLOCK+1, BLOCK)])
     if len(means) < 2:
         raise ValueError("Need at least 2 blocks")
-    half = t_limit(len(means)-1)*means.std(ddof=1)/math.sqrt(len(means))
-    return dict(blocks=len(means), mean=float(means.mean()), low=float(means.mean()-half),
-                high=float(means.mean()+half), sd=float(means.std(ddof=1)))
+    out = stats.interval(means)
+    return dict(blocks=out["n"], mean=out["mean"], low=out["low"], high=out["high"], sd=out["sd"])
 
 
 def needed_positions(pilot: dict) -> int | None:
     """Positions for a 90% chance of a lower limit above 0, if the pilot's mean is true."""
     if pilot["mean"] <= 0:
         return None
-    blocks = math.ceil(((1.96+1.2816)*pilot["sd"]/pilot["mean"])**2)
-    while blocks > 1 and t_limit(blocks-1) > 1.96:     # the t limit is wider for few blocks
-        wider = math.ceil(((t_limit(blocks-1)+1.2816)*pilot["sd"]/pilot["mean"])**2)
-        if wider <= blocks:
+    blocks = 2
+    for _ in range(100):
+        again = max(2, math.ceil(((stats.t_critical(blocks-1)+1.2816)*pilot["sd"]/pilot["mean"])**2))
+        if again == blocks:
             break
-        blocks = wider
+        blocks = again
     return BLOCK*max(blocks, 2)
 
 
@@ -596,10 +590,21 @@ _worker = None
 
 def load_bots(kind, share):
     global _worker
+    records.start()
     from strength.leaks import Leaky, leak_script
     normal = RangeCfr()
     planted = Leaky(normal, kind, share)
     _worker = dict(script=leak_script(kind), normal=(Probe(normal), normal), planted=(Probe(planted), planted))
+
+
+def play_part(items):
+    """One worker's positions, with the hash of every project file that it used."""
+    rows = [play_position(item) for item in items]
+    made = records.manifest(dict(bot=_worker["normal"][1]), exclude=[RESULTS])
+    altered = records.recheck()
+    if altered:
+        raise RuntimeError(f"File changed during the run: {', '.join(altered[:5])}")
+    return rows, made
 
 
 def play_position(item):
@@ -615,31 +620,44 @@ def play_position(item):
 
 
 def leak_run(name, kind, share, count, skip, workers):
+    records.start()
     picked = [dict(p, kind=kind) for p in positions(kind, count, skip)]
+    parts = [picked[i:i+BLOCK] for i in range(0, count, BLOCK)]
     if workers > 1:
-        from multiprocessing import Pool
-        with Pool(workers, load_bots, (kind, share)) as pool:
-            rows = pool.map(play_position, picked, chunksize=BLOCK)
+        from multiprocessing import get_context
+        with get_context("spawn").Pool(workers, load_bots, (kind, share)) as pool:
+            done = pool.map(play_part, parts, chunksize=1)
     else:
         load_bots(kind, share)
-        rows = [play_position(p) for p in picked]
+        done = [play_part(p) for p in parts]
+    rows, files = [r for part, _ in done for r in part], records.manifest(exclude=[RESULTS])["files"]
+    for _, made in done:
+        if made["versions"] != done[0][1]["versions"]:
+            raise RuntimeError("The workers have other library versions")
+        for path, value in made["files"].items():
+            if files.setdefault(path, value) != value:
+                raise RuntimeError(f"The workers used different versions of {path}")
+    label = f"{name}-{kind}-{int(share*100)}-{skip}-{count}"
+    result = dict(test=name, kind=kind, share=share, count=count, skip=skip, files=dict(sorted(files.items())),
+                  versions=done[0][1]["versions"], rows=rows)
+    save(label, result)                       # the hands are safe before any calculation
     gain = interval([r["planted"]-r["normal"] for r in rows])
-    result = dict(test=name, kind=kind, share=share, count=count, skip=skip,
-                  gain=gain, normal=interval([r["normal"] for r in rows]),
+    result = dict(gain=gain, normal=interval([r["normal"] for r in rows]),
                   planted=interval([r["planted"] for r in rows]),
                   script_gain=interval([r["script_planted"]-r["script_normal"] for r in rows]),
-                  needed_positions=needed_positions(gain), rows=rows)
-    save(f"{name}-{kind}-{int(share*100)}-{skip}-{count}", result)
-    return {k: v for k, v in result.items() if k != "rows"}
+                  needed_positions=needed_positions(gain), passed=gain["low"] > 0, **result)
+    save(label, result)
+    return {k: v for k, v in result.items() if k not in ("rows", "files")}
 
 
-def right_moves(kind, bot, part=(0, 1)) -> dict:
+def right_moves(kind, bot, count=500, differ=100) -> dict:
     """The probe must make a best choice at each position that strength/values.py selected."""
+    records.start()
     from strength.leaks import Leaky
     chosen = json.loads((RESULTS/f"leak_positions_{kind}.json").read_text())
     players = dict(normal=Probe(bot), planted=Probe(Leaky(bot, kind, 1.)))
     wrong, done, worst = [], 0, 0.
-    for item in chosen["positions"][part[0]::part[1]]:
+    for item in chosen["positions"]:
         game = Hand(make_deal(*map(int, item["deal"].split(":"))), STACK, V1G, action_key="moves")
         for token in filter(None, item["actions"].split("/")):
             game.apply(token)
@@ -651,9 +669,11 @@ def right_moves(kind, bot, part=(0, 1)) -> dict:
             if got["best"] not in item[name] or set(got["values"]) != set(theirs):
                 wrong.append(dict(id=item["id"], bot=name, probe=got["best"], best=item[name]))
             done += 1
-    return dict(kind=kind, part=list(part), decisions=done, wrong=wrong, worst_value_gap=worst,
-                differ=sum(p["differ"] for p in chosen["positions"]),
-                positions=len(chosen["positions"]), passed=done > 0 and not wrong)
+    different = {p["id"] for p in chosen["positions"] if not set(p["normal"]) & set(p["planted"])}
+    ids_, made = {p["id"] for p in chosen["positions"]}, records.manifest(dict(bot=bot), exclude=[RESULTS])
+    return dict(kind=kind, positions=len(ids_), decisions=done, differ=len(different), wrong=wrong,
+                worst_value_gap=worst, files=made["files"],
+                passed=len(ids_) == count and done == 2*count and len(different) >= differ and not wrong)
 
 
 def save(name, result):
@@ -827,7 +847,7 @@ def main(argv=None):
         kinds = dict(p3=("overfold",), p4=("overcall",), p5=(args.kind,) if args.kind else tuple(STREET_OF))[args.test]
         share = .25 if args.test == "p5" else 1.
         result = [leak_run(args.test, k, share, args.count, args.skip, args.workers) for k in kinds]
-    print(json.dumps(result, indent=1))
+    print(json.dumps({k: v for k, v in result.items() if k != "files"} if isinstance(result, dict) else result, indent=1))
 
 
 if __name__ == "__main__":

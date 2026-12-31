@@ -10,10 +10,13 @@ The runner refuses an exam style without an open entry. One set of styles serves
 from __future__ import annotations
 
 import argparse
+from datetime import datetime
+from functools import lru_cache
 import hashlib
 import json
 from pathlib import Path
 import subprocess
+import sys
 import time
 import urllib.request
 
@@ -27,6 +30,7 @@ CHAIN = "8990e7a9aaed2ffed73dbd7092123d6f289930540d7651336225dc172e51b2ce"
 GENESIS, PERIOD = 1595431050, 30
 HOSTS = ("https://api.drand.sh", "https://drand.cloudflare.com")
 BLOCKS, DEALS = 500, 100
+PUSHES = "https://api.github.com/repos/ayrball/holdem-llm-bot/events?per_page=100"
 
 
 class Locked(RuntimeError):
@@ -56,8 +60,12 @@ def style_hash() -> str:
 
 
 def frozen_files(extra=()) -> dict:
-    from strength import bots, core
-    paths = [*(ROOT/"strength").rglob("*.py"), *(ROOT/"strength").rglob("*.cjs"),
+    # Every project module that a match and its report import, and the data that choose the deals.
+    from strength import bots, core, habits, opponents, report, runner  # noqa: F401
+    loaded = [Path(m.__file__).resolve() for m in list(sys.modules.values()) if getattr(m, "__file__", None)]
+    loaded = [p for p in loaded if p.is_relative_to(ROOT) and p.suffix == ".py"
+              and not {".venv", "tests", "data"} & set(p.relative_to(ROOT).parts)]
+    paths = [*loaded, ROOT/"data/candidates/limp01/boards.json", *(ROOT/"strength").rglob("*.py"), *(ROOT/"strength").rglob("*.cjs"),
              core.PLAYERS/"styles.sha256", ROOT/"docs/STRENGTH_TESTS.md",
              *(ROOT/p for p in bots.files()), *(Path(ROOT/p) for p in extra)]
     return {p.resolve().relative_to(ROOT).as_posix(): file_hash(p) for p in sorted(set(paths))}
@@ -89,6 +97,7 @@ def register(name: str, candidate: str, files, minutes: int = 60, now: float | N
     return entry
 
 
+@lru_cache(maxsize=None)
 def fetch(number: int) -> str:
     """The random value of a round. Two hosts must agree, and it must match its signature."""
     found = []
@@ -104,16 +113,27 @@ def fetch(number: int) -> str:
 
 
 def pushed(name: str) -> tuple[str, int]:
-    """The entry on GitHub, and the time of the commit that added it."""
+    """The entry on GitHub, and the time when GitHub received it, from GitHub's own list of pushes."""
     def git(*args):
         done = subprocess.run(["git", *args], cwd=ROOT, capture_output=True, text=True, encoding="utf-8")
         _need(done.returncode == 0, f"The entry is not on GitHub: {done.stderr.strip()[:200]}")
         return done.stdout
     path = f"docs/exams/{name}.json"
     git("fetch", "origin")
-    times = git("log", "--format=%ct", BRANCH, "--", path).split()
-    _need(len(times) == 1, "The entry must be added once and never changed")
-    return git("show", f"{BRANCH}:{path}"), int(times[0])
+    commits = git("log", "--format=%H", BRANCH, "--", path).split()
+    _need(len(commits) == 1, "The entry must be added once and never changed")
+    with urllib.request.urlopen(urllib.request.Request(PUSHES, headers={"User-Agent": "strength-exam"}),
+                                timeout=30) as reply:
+        events = json.load(reply)
+    times = []
+    for event in events:
+        if event["type"] == "PushEvent" and event["payload"]["ref"] == BRANCH.replace("origin/", "refs/heads/"):
+            inside = subprocess.run(["git", "merge-base", "--is-ancestor", commits[0], event["payload"]["head"]],
+                                    cwd=ROOT, capture_output=True)
+            if inside.returncode == 0:
+                times.append(datetime.fromisoformat(event["created_at"]).timestamp())
+    _need(times, "GitHub does not list the push of this entry yet. Wait 5 minutes")
+    return git("show", f"{BRANCH}:{path}"), int(min(times))
 
 
 def key(entry: dict, value: str) -> str:
@@ -125,7 +145,7 @@ def open_exam(name: str) -> str:
     entry = entries()[name]
     online, when = pushed(name)
     _need(online.replace("\r\n", "\n") == text(entry), "The entry on GitHub is different")
-    _need(when < round_time(entry["round"]), "The entry was committed after its random value appeared")
+    _need(when < round_time(entry["round"]), "GitHub received the entry after its random value appeared")
     _need(time.time() > round_time(entry["round"])+PERIOD, f"Wait until {entry['round_time']}")
     unchanged(entry)
     value = fetch(entry["round"])
@@ -146,7 +166,8 @@ def gate(plan: dict) -> None:
     name = plan["name"]
     entry, saved = entries().get(name), KEYS/f"{name}.json"
     _need(entry and saved.is_file(), f"Exam styles are locked: no open exam with the name {name!r}")
-    _need(plan["run_key"] == key(entry, json.loads(saved.read_text())["value"]), "Wrong run key for this exam")
+    # Ask the public service again: the saved file alone proves nothing.
+    _need(plan["run_key"] == key(entry, fetch(entry["round"])), "Wrong run key for this exam")
     _need(plan["registry"] is None and plan["repeat_of"] is None, "An exam uses the real players and runs once")
     _need(plan["split"] == "test" and plan["blocks"] == BLOCKS and plan["count"] == DEALS,
           f"An exam has {BLOCKS} blocks of {DEALS} deals on test flops")

@@ -307,6 +307,8 @@ def check_plan(plan: dict, out: Path) -> None:
     from strength import report
     candidates = {label: name for label, name in plan["arms"].items() if name in report.CANDIDATES}
     styles = [name for name in plan["opponents"].values() if name.lower() in report.NEEDED["exam"]]
+    if (styles or candidates) and out != OUT.resolve():
+        raise ValueError(f"A run that counts must be in {OUT}, where the list of run keys is")
     if styles:
         from strength import exam
         exam.gate(plan)
@@ -320,7 +322,7 @@ def check_plan(plan: dict, out: Path) -> None:
     if plan["registry"] is None:
         base = next((label for label, name in plan["arms"].items() if name == report.APP), None)
         for label in candidates:
-            why = report._not_judged(plan, "development", base, label) if base else ["there is no app bot"]
+            why = report._not_judged(plan, "development", base, label, out/plan["name"]) if base else ["there is no app bot"]
             if why:
                 raise ValueError(f"This candidate run could not be judged: {'; '.join(why)}")
     for path in out.glob("*/plan.json"):

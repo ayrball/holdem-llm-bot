@@ -1,6 +1,6 @@
 """Bots with a planted leak, and simple scripts that know the leak (tests P3 to P5).
 
-overfold: facing a bet of at most the pot on the flop, the bot folds more. Larger bets get the
+overfold: facing a bet or raise of at most pot size on the flop, the bot folds more. Larger bets get the
           normal answer: CFR-NLHE has a larger weakness there, and more folds would remove it.
 overcall: facing a bet on the river, the bot folds less and calls more.
 """
@@ -21,7 +21,7 @@ def plant(s, tokens, matrix, kind, share):
     if s.street != street or not s.bounds.call_add or not share:
         return tokens, matrix
     if kind == "overfold" and s.bounds.call_add > s.pot-s.bounds.call_add:
-        return tokens, matrix                 # the pot before the bet is smaller than the bet
+        return tokens, matrix                 # above a pot-sized bet or raise
     tokens, matrix = list(tokens), np.array(matrix, dtype=float)
     for name in ("fold",) if kind == "overfold" else ("fold", "call"):
         if name not in tokens:

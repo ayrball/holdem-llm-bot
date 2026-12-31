@@ -25,7 +25,8 @@ def desk(tmp_path, monkeypatch):
     return tmp_path
 
 
-def test_exam_styles_are_locked(tmp_path):
+def test_exam_styles_are_locked(tmp_path, monkeypatch):
+    monkeypatch.setattr(runner, "OUT", tmp_path)
     for arms in (["app"], ["app", "price01"], ["rehearsal"]):
         with pytest.raises(exam.Locked):
             go(tmp_path, arms, STYLES)
@@ -34,7 +35,10 @@ def test_exam_styles_are_locked(tmp_path):
     assert not (tmp_path/"exam01").exists() and not (tmp_path/"run_keys.json").exists()
 
 
-def test_candidate_plans_are_checked_before_play(tmp_path):
+def test_candidate_plans_are_checked_before_play(tmp_path, monkeypatch):
+    with pytest.raises(ValueError, match="must be in"):
+        go(tmp_path, ["app", "price01"], FIVE, split="validation")
+    monkeypatch.setattr(runner, "OUT", tmp_path)
     for change in (dict(blocks=499), dict(split="test"), dict(count=50), dict(opponents=FIVE[:4]),
                    dict(arms=["price01"]), dict(registry="tests.test_strength_runner")):
         given = dict(arms=["app", "price01"], opponents=FIVE, split="validation", blocks=500) | change
@@ -50,7 +54,8 @@ def test_an_exam_from_entry_to_key(desk, monkeypatch):
     now = exam.GENESIS + 1_000_000
     entry = exam.register("exam01", "price01", ["riverlab.py"], minutes=10, now=now)
     assert now+600 < exam.round_time(entry["round"]) <= now+660
-    assert "strength/players/styles.py" in entry["files"] and "| exam01 | price01 |" in exam.LIST.read_text()
+    assert {"strength/players/styles.py", "oracle/clean_data.py", "engine/deal.py", "eval/hunl_progress.py",
+            "data/candidates/limp01/boards.json"} <= set(entry["files"]) and "| exam01 | price01 |" in exam.LIST.read_text()
     with pytest.raises(exam.Locked, match="used up"):
         exam.register("exam02", "deep01", ["riverlab.py"], now=now)
 
@@ -59,7 +64,7 @@ def test_an_exam_from_entry_to_key(desk, monkeypatch):
     monkeypatch.setattr(exam, "fetch", lambda number: value)
     late = exam.round_time(entry["round"])
     monkeypatch.setattr(exam, "pushed", lambda name: (exam.text(entry), late+1))
-    with pytest.raises(exam.Locked, match="after its random value"):
+    with pytest.raises(exam.Locked, match="received the entry after"):
         exam.open_exam("exam01")
     monkeypatch.setattr(exam, "pushed", lambda name: (exam.text({**entry, "candidate": "deep01"}), late-1))
     with pytest.raises(exam.Locked, match="different"):
@@ -93,6 +98,7 @@ def test_fetch_checks_the_value(monkeypatch):
     for replies, ok in (([good, good], True), ([good, other], False), ([dict(good, round=6)], False),
                         ([dict(good, randomness="0"*64)], False)):
         left = iter(replies)
+        exam.fetch.cache_clear()
         monkeypatch.setattr(exam.urllib.request, "urlopen", lambda ask, timeout: Reply(next(left)))
         if ok:
             assert exam.fetch(5) == good["randomness"]

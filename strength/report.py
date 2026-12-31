@@ -127,11 +127,13 @@ def _values(plan, rows, opponent, arm) -> dict:
             for b in range(plan["blocks"])}
 
 
-def _not_judged(plan, test, base, candidate) -> list[str]:
+def _not_judged(plan, test, base, candidate, folder, checked=True) -> list[str]:
     split = "validation" if test == "development" else "test"
     arms = plan["arms"]
     checks = [(plan["registry"] is None, "it used a rehearsal registry"),
               (plan["repeat_of"] is None, "it is a repeat of another run"),
+              (folder.parent == runner.OUT.resolve(), "it is outside data/strength"),
+              (checked, "the project files were not checked"),
               (plan["blocks"] == 500, "it does not have 500 blocks"),
               (plan["count"] == core.DEALS, "a block does not have 100 deals"),
               (sorted(plan["opponents"].values()) == sorted(NEEDED[test]),
@@ -179,11 +181,11 @@ def _markdown(out: dict) -> str:
 
 
 def report(run, test: str | None = None, base: str | None = None, candidate: str | None = None,
-           probe: dict | None = None, check_files: bool = True) -> dict:
+           probe_run=None, check_files: bool = True) -> dict:
     """Check the run, then save report.json and report.md in it and print the text.
 
     base and candidate are arm labels. By default they are the first and second arm.
-    probe is the result of stats.probe_rule.
+    probe_run is the folder of the probe matches between the same two bots, for the 10% rule.
     """
     plan, rows = load(run, check_files)
     arms = list(plan["arms"])
@@ -194,9 +196,13 @@ def report(run, test: str | None = None, base: str | None = None, candidate: str
           "Unknown test or arm")
     mine = {o: _values(plan, rows, o, base) for o in plan["opponents"]}
     out = dict(name=plan["name"], run_key=plan["run_key"], test=test, blocks=plan["blocks"], count=plan["count"],
-               base=base, candidate=candidate, not_judged=_not_judged(plan, test, base, candidate), rules=[], passed=None,
+               base=base, candidate=candidate, rules=[], passed=None,
+               not_judged=_not_judged(plan, test, base, candidate, Path(run).resolve(), check_files),
                average=None, warnings=[] if check_files else ["Project files were not checked"])
-    gains, news = {}, {}
+    gains, news, probe = {}, {}, None
+    if probe_run and candidate:
+        from strength import weakness
+        probe = out["probe"] = weakness.rule(probe_run, plan["arms"][base], plan["arms"][candidate])
     if candidate:
         news = {o: _values(plan, rows, o, candidate) for o in plan["opponents"]}
         gains = {o: stats.paired(mine[o], news[o]) for o in plan["opponents"]}
@@ -253,14 +259,7 @@ def main(argv=None):
     p.add_argument("--probe", help="run of probe matches with the same two bots, for the 10% rule".replace("%", "%%"))
     p.add_argument("--no-file-check", action="store_true", help="do not hash the project files again")
     a = p.parse_args(argv)
-    probe = None
-    if a.probe:
-        from strength import weakness
-        if not a.base or not a.candidate:
-            p.error("--probe needs --base and --candidate")
-        names = runner.read_json(Path(a.run)/"plan.json")["plan"]["arms"]
-        probe = weakness.rule(a.probe, names[a.base], names[a.candidate])
-    report(a.run, a.test, a.base, a.candidate, probe, check_files=not a.no_file_check)
+    report(a.run, a.test, a.base, a.candidate, a.probe, check_files=not a.no_file_check)
 
 
 if __name__ == "__main__":
