@@ -91,10 +91,23 @@ All five have met Riverlab bots before. They can never count as unseen. The same
 | E5 Odd sizes | 60% to 90% | 30% to 55% | 40% to 65% | 5% to 20% | Limps 40% to 80% of button hands. At least 80% of its bets are outside the app menu |
 | E6 Counter-puncher | 50% to 80% | Changes | Changes | 5% to 20% | After 50 hands, its bluff rate against a scripted folder is at least twice its rate against a scripted caller |
 
-- **Different from each other:** all 11 opponents answer the same 2,000 saved positions. Their moves fall into five groups: fold, check or call, small bet, normal bet, overbet. For each exam style, the average difference in these rates from every other opponent must be at least 15 percentage points. If a style misses a target, change the style and run the check again. No score against a Riverlab bot is involved.
+- **Different from each other:** all 11 opponents answer the same 2,000 saved positions. Their moves fall into five groups: fold, check or call, small bet, normal bet, overbet. The difference between two opponents is a number D. At each position, add the five differences in chance (without the sign) and divide by 2. D is the average over the 2,000 positions. D must be at least 0.15 (15 percentage points) between each exam style and every other opponent. Random draws make D a little larger, so first subtract the D between two samples of the same style. The report also shows the differences in overall rates. They are not a rule, because two players can bet equally often in very different positions. Codex and Claude fixed this text on 31 December 2026, before any bot met a style. If a style misses a target, change the style and run the check again. No score against a Riverlab bot is involved.
 - After the check, the hash of the style code goes into this file. A later change makes a new exam version.
 
+**Exam version `a47a6ba24e5b9f6b`, frozen on 31 December 2026.** The file hashes are in `strength/players/styles.sha256`. All six styles pass every habit target in 4,000 hands each. The smallest D of each style, before and after the noise is subtracted:
+
+| Style | Closest opponent | D | Noise | D minus noise |
+|---|---|---|---|---|
+| Rock | WizGTO | 0.247 | 0.014 | 0.233 |
+| Caller | WizGTO | 0.344 | 0.008 | 0.336 |
+| Bluffer | Odd sizes | 0.329 | 0.048 | 0.281 |
+| Trapper | Counter-puncher | 0.295 | 0.032 | 0.263 |
+| Odd sizes | Counter-puncher | 0.322 | 0.044 | 0.278 |
+| Counter-puncher | WizGTO | 0.225 | 0.016 | 0.209 |
+
 **No strong, balanced opponent is in the exam.** The only one on this computer is CFR-NLHE, and the bots trained with it. Slumbot is strong and independent, but it is an outside service and cannot repeat a deal. It can be a separate report in step 4 if the owner agrees. It is not part of the pass rule.
+
+**The code enforces this.** `python -m strength.exam` makes the entry and the seed. The runner refuses an exam style without an open entry, and it refuses a second test of the same candidate.
 
 **What "unseen" means.** Claude and Codex can both read the style code, so the styles are not secret. Unseen means that no training and no choice of a bot used them. Four controls protect this:
 
@@ -107,15 +120,15 @@ All five have met Riverlab bots before. They can never count as unseen. The same
 
 - **Deals:** both arms get the same cards, both seats, the same opponent player and the same random draws for the same public moves. All opponents in a test use the same deals in the same block.
 - **Flops:** development uses validation flops (175 types) without the 8 that `price01` used in training. The exam uses the test flops (165 types). None of 7,455 sampled deals from saved matches used a test flop. Deals come from a normal shuffle, and deals with other flops are skipped. So each allowed flop type keeps its natural frequency.
-- **Seeds:** development uses a new range. A check refuses seeds that older runs used.
+- **Seeds:** every seed comes from a hash that starts with `strength-v1`, so older runs cannot share one. A list of run keys refuses a key that another strength run used.
 - **New process for each history:** WizGTO and every script or style start as a new process for each arm, seat order and block. The bots under test get a new, empty memory for each history.
 - **Exception for CFR-NLHE:** it needs 27 seconds to load. New processes would add about 7.5 hours for each arm. It is a fixed table, so one process may serve many histories after this proof. First, read its code for stored state and list all of it. Then compare the full probabilities, not only the moves, with a fresh process on 5,000 positions. Include repeated positions, unusual bet sizes, mixed histories, both arms in turn, and one run of 50,000 decisions. The allowed number of differences is 0. Repeat the proof for each new version. **This changes the agreed wording of step 3.**
-- **WizGTO clock:** a decision with the `:short` mark cancels the block. The block runs again from the start with the same seed. After three cancelled blocks the run stops.
+- **WizGTO clock:** a decision with the `:short` mark cancels the block. The block runs again from the start with the same seed. A run may have three cancelled blocks. The fourth stops the run.
 - **Size:** 500 blocks for each opponent and arm. That is 50,000 deals and 100,000 hands. The number is fixed. No early stop and no extra blocks.
 - **No early look:** the runner prints only the number of finished blocks. The report tool refuses to open an incomplete run.
 - **Records:** each run saves the hash of every project file, weight file and opponent file that it opened, found automatically. A hand-written list missed `portable.json.gz` before. It also saves the library versions, seeds and every move.
 - **Second check:** `eval.hunl_progress.settle` calculates each payoff again without PokerKit.
-- **Load:** at most 6 processes. Each CFR-NLHE process needs 1.4 GB, and about 15 GB is free.
+- **Load:** at most 6 game processes. Each may start one small process for its opponent. Each CFR-NLHE process needs 1.4 GB, and about 15 GB is free.
 
 ## 5. The pass rules for a candidate
 
@@ -124,7 +137,7 @@ All limits below are the ends of a 95% interval over blocks. All sizes and allow
 **Development match, both of these:**
 
 1. Against each of the five opponents, the lower limit of the gain is above 0.
-2. The probe does not find the candidate easier to beat than the app bot, with an allowance of 10%. For each matched block, calculate the candidate's loss minus 1.10 times the app bot's loss. The upper limit of this value must be below 0. Use this rule only if the lower limit of the app bot's own loss is above 0. **This rule is new.**
+2. The probe does not find the candidate easier to beat than the app bot, with an allowance of 10%. For each matched block, calculate the candidate's loss minus 1.10 times the app bot's loss. The upper limit of this value must be below 0. The rule needs an app bot loss with a lower limit above 0. If the probe cannot beat the app bot, the match has no result: it is not a pass. **This rule is new.**
 
 **Final exam, both of these:**
 
@@ -172,7 +185,7 @@ Every report lists the worst opponent first. It also shows the bot's own result,
 |---|---|
 | P1. Small river game with a known answer | See below. Correct within 0.001 of the pot |
 | P2. 200 flop, 200 turn and 200 river positions, with ties, raises and all-ins | Separate code calculates the hand chances and the value of each choice. Both agree within 0.000001 of the pot |
-| P3. Folds too much: CFR-NLHE that always folds to a flop bet | See below |
+| P3. Folds too much: CFR-NLHE that always folds to a flop bet of at most the pot | See below |
 | P4. Calls too much: CFR-NLHE that never folds on the river | See below |
 | P5. The same two leaks at 25% strength | Report only. This shows how small a leak it can find |
 
@@ -187,6 +200,8 @@ Every report lists the worst opponent first. It also shows the bot's own result,
 2. **Right result:** play from 2,000 saved positions of the same kind. The probe wins more from the planted bot than from the normal one, with a lower limit above 0. First measure the spread on 200 other positions. If 2,000 is too few for a clear answer, set the larger number before the test.
 
 A simple script that knows the leak plays the same positions. Its result is in the report, but it is not a pass rule.
+
+**Why the P3 leak stops at the pot (changed on 31 December 2026, before the main run; Codex agreed):** CFR-NLHE has no trained answer to a very large all-in on the flop. It folds or calls at random, 50% each, with every hand. The first P3 bot folded to every flop bet. This removed that larger weakness, so the probe won less from it: -1,363 BB/100 on 60 rehearsal positions (-2,627 to -99). Now the planted bot folds only when the amount to call is at most the pot before the bet. For larger bets it plays as normal. On the same 60 positions the calculated gain was never below 0, and it was above 0 on 31. So P3 proves nothing about folds to bets above the pot. If this version fails, P3 fails. No other leak may replace it.
 
 The leaks are in CFR-NLHE and not in the app bot. The app bot has large leaks of its own, and they could hide the planted one.
 
