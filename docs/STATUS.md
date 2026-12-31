@@ -1,5 +1,7 @@
 # Current status
 
+The current plan is [AGREED_PLAN.md](AGREED_PLAN.md), from 31 December 2026.
+
 Riverlab now includes a playing bot, a browser interface, solver exercises, preflop charts and hand review.
 The Windows executable runs without a GPU. Read [the validation log](ITERATIONS.md) for the current experiments.
 The earlier review and its testing totals below describe the starting point before model training.
