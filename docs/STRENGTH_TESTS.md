@@ -339,6 +339,45 @@ The owner started step 4 on 31 December 2026, for both candidates. The exam stay
 - The pass rules are in section 5 and the choice rule is in section 2. Nothing changes after the first hand. All three runs finish, also when a bot already failed one rule.
 - `python -m strength.candidates play match` (or `exploit`, `probe`) starts a run with exactly this plan. `python -m strength.candidates choose` checks the three plans again and gives both verdicts and the choice.
 
+### Step 4: result
+
+All three runs finished on 1 January 2027, with every block. **Neither candidate passes. The choice is none, and the final exam stays closed.**
+
+| Rule | price01 | deep01 |
+|---|---|---|
+| Better than the app bot against each of the five development opponents | **Fail** (4 of 5) | Pass (5 of 5) |
+| Lower limit above −25 BB/100 for each of the six exploit players | Pass (6 of 6) | **Fail** (5 of 6) |
+| No probe alarm | Pass | Pass, with all three memories |
+
+Results are BB/100 with 95% limits. "Gain" is the candidate's result minus the app bot's result on the same deals.
+
+| Opponent | App bot | price01 | Gain | deep01 | Gain |
+|---|---|---|---|---|---|
+| CFR-NLHE | −68.7 | −17.9 | +50.8 (+39.2 to +62.4) | −14.4 | +54.3 (+43.2 to +65.5) |
+| WizGTO | −209.1 | +40.6 | +249.7 (+235.8 to +263.6) | +64.5 | +273.6 (+258.7 to +288.4) |
+| WizGTO, 75% pot | −158.8 | +11.0 | +169.8 (+157.1 to +182.4) | +26.0 | +184.8 (+171.6 to +198.0) |
+| Limp and shove | −241.5 | +59.7 | +301.2 (+283.1 to +319.4) | +73.9 | +315.4 (+297.3 to +333.6) |
+| `pressure` | +575.6 | +539.6 | **−35.9 (−49.1 to −22.8)** | +758.0 | +182.5 (+156.0 to +208.9) |
+| `flop-half` | +30.7 | +118.4 | +87.7 (+70.7 to +104.7) | +33.5 | +2.8 (−16.7 to +22.4) |
+| `flop-pot` | +103.6 | +135.8 | +32.2 (+13.8 to +50.6) | +49.9 | **−53.7 (−74.0 to −33.5)** |
+| `turn-half` | +40.0 | +101.0 | +61.0 (+46.8 to +75.2) | +91.6 | +51.6 (+35.3 to +67.9) |
+| `turn-pot` | +112.4 | +120.0 | +7.6 (−7.9 to +23.2) | +129.4 | +17.0 (−0.0 to +34.1) |
+| `river-pot` | −32.8 | +18.0 | +50.8 (+43.2 to +58.5) | −0.1 | +32.7 (+22.6 to +42.7) |
+| `river-2pot` | −75.5 | +16.5 | +92.0 (+82.1 to +101.9) | +6.9 | +82.4 (+70.2 to +94.6) |
+
+The app bot loses 399 to the probe. `price01` loses 243. `deep01` loses 187, 200 and 301 with its three memories.
+
+**What this says**
+
+- Both candidates gain on average, and both still win against the opponent that made them fail. They win less there than the app bot does.
+- `deep01` probably folds too much against a pot-size bet on every flop. The test shows the loss, not its cause.
+- Both candidates still lose to CFR-NLHE, the strongest opponent here. No bot in this test is strong enough to be a teacher.
+- The rules stay as they are. The same two bots do not play these tests again. A candidate needs a real change first.
+
+**Checks:** separate arithmetic from the saved hands gives the same numbers. Codex read the code, calculated both failures and the probe alarms again, and agrees with the verdict. Codex did not do a full audit of every hand.
+
+**Time:** the probe run needed 12.5 hours, not 9 to 10. The bots play one move at a time on the processor, and the graphics card was almost idle. Other programs also used the processor. Before another long bot test, write a version that plays many hands together.
+
 ## 8. Build order
 
 | Part | Work | Computer time (estimate) |

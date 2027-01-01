@@ -19,11 +19,12 @@ Written by Claude and Codex, 31 December 2026. It replaces sections 10, 15 and 1
 
 ## Progress
 
-| Step | State on 31 December 2026 |
+| Step | State on 1 January 2027 |
 |---|---|
 | 1 | Done. Backup on the D: disk. All 20,876 data files matched by SHA-256, also after a full restore. The licence check has started: see [LICENCES.md](LICENCES.md). |
 | 2 | Done. The 10 failing tests are fixed. Hand review hides all backup-rule numbers, also in old saves. A failed bot move leaves the hand unchanged. A damaged model stops research, but a player can finish the hand. |
-| 3 | Done, accepted by Claude and Codex: [STRENGTH_TESTS.md](STRENGTH_TESTS.md), section 7 has the evidence. The probe finds a planted river leak. It does not find a planted flop leak (test P3 failed), so it is only an alarm, and six exploit players are in the pass rules. No candidate has played. |
+| 3 | Done, accepted by Claude and Codex: [STRENGTH_TESTS.md](STRENGTH_TESTS.md), section 7 has the evidence. The probe finds a planted river leak. It does not find a planted flop leak (test P3 failed), so it is only an alarm, and six exploit players are in the pass rules. |
+| 4 | Done. Neither candidate passes, so the choice is none and the final exam stays closed. `price01` wins less than the app bot against `pressure`. `deep01` wins less against `flop-pot`. Claude and Codex agree. The numbers are in [STRENGTH_TESTS.md](STRENGTH_TESTS.md), section 7. |
 
 The Windows app in `dist` is older than these fixes. Build a new one when the owner asks for it.
 
